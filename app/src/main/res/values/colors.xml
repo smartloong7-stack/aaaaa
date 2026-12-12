@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#F7F9FC</color>
+    <color name="widget_card_today">#E7F0FF</color>
+    <color name="widget_card_tomorrow">#EEF4F0</color>
+    <color name="widget_card_alert">#FFF3E0</color>
+    <color name="widget_title">#1B2430</color>
+    <color name="widget_accent_today">#1E63E9</color>
+    <color name="widget_accent_tomorrow">#168A59</color>
+    <color name="widget_accent_alert">#C25100</color>
+    <color name="widget_subtitle">#58667A</color>
+    <color name="widget_divider">#DCE3EE</color>
+</resources>

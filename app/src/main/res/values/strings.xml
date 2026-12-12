@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">课表闹钟</string>
+    <string name="widget_name">今明课表</string>
+    <string name="widget_description">在桌面或锁屏快速查看今天和明天有几节课及早课时间</string>
+</resources>

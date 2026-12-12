@@ -1,0 +1,395 @@
+package com.classalarm.app.ai
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import com.classalarm.app.data.AiConfig
+import com.classalarm.app.data.AppData
+import com.classalarm.app.data.Course
+import com.classalarm.app.data.EventType
+import com.classalarm.app.data.ReminderEvent
+import com.classalarm.app.data.WeekType
+import com.classalarm.app.data.dayOfWeekLabel
+import com.classalarm.app.domain.ScheduleEngine
+import com.classalarm.app.domain.TextScheduleParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+data class AiActionPlan(
+    val reply: String,
+    val replaceAllCourses: Boolean = false,
+    val coursesToAdd: List<Course> = emptyList(),
+    val courseNamesToRemove: List<String> = emptyList(),
+    val eventsToAdd: List<ReminderEvent> = emptyList(),
+    val eventTitlesToRemove: List<String> = emptyList(),
+    val rawResponse: String = ""
+) {
+    fun hasAnyActions(): Boolean =
+        coursesToAdd.isNotEmpty() ||
+            courseNamesToRemove.isNotEmpty() ||
+            eventsToAdd.isNotEmpty() ||
+            eventTitlesToRemove.isNotEmpty()
+}
+
+object AiAssistantEngine {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(100, TimeUnit.SECONDS)
+        .build()
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun buildSystemPrompt(currentData: AppData, today: LocalDate): String {
+        val semesterStart = ScheduleEngine.parseLocalDate(currentData.settings.semesterStartDate, today)
+        val currentWeek = ScheduleEngine.getWeekNumber(today, semesterStart)
+        val todayDow = dayOfWeekLabel(today.dayOfWeek.value)
+
+        val existingCoursesSummary = if (currentData.courses.isEmpty()) {
+            "（当前暂无课程）"
+        } else {
+            currentData.courses.take(30).joinToString("\n") { c ->
+                "- ${c.name} | ${dayOfWeekLabel(c.dayOfWeek)} 第${c.startSection}-${c.endSection}节 | ${c.startWeek}-${c.endWeek}周(${c.weekType.label}) | ${c.location}"
+            }
+        }
+
+        val existingEventsSummary = if (currentData.events.isEmpty()) {
+            "（当前暂无日程）"
+        } else {
+            currentData.events.filterNot { it.isCompleted }.take(20).joinToString("\n") { e ->
+                "- [${e.type.label}] ${e.title} | 截止 ${e.dueDate} ${e.dueTime} | 提前${e.remindDaysBefore}天提醒 | ${e.location}"
+            }
+        }
+
+        return """
+            你是运行在 Android 手机「课表闹钟」App 里的智能校园助手，负责根据用户的自然语言指令或图片（课表截图、考试安排图、作业群聊截图）精准管理课程和考试/作业日程。
+            
+            【当前真实时间上下文】
+            - 今天日期：$today（$todayDow）
+            - 学期开学第1周周一：${currentData.settings.semesterStartDate}（当前为第 $currentWeek 周）
+            
+            【用户现有课程】
+            $existingCoursesSummary
+            
+            【用户现有未完成日程】
+            $existingEventsSummary
+            
+            【输出格式要求：必须只输出一个严格合法的 JSON 对象，不要输出任何额外说明或思考过程】
+            {
+              "reply": "用简短友好的中文总结你为用户准备好的操作或回答用户问题",
+              "replaceAllCourses": false,
+              "coursesToAdd": [
+                {
+                  "name": "课程名称",
+                  "dayOfWeek": 1,
+                  "startSection": 1,
+                  "endSection": 2,
+                  "startWeek": 1,
+                  "endWeek": 16,
+                  "weekType": "ALL",
+                  "location": "教室",
+                  "teacher": "教师"
+                }
+              ],
+              "courseNamesToRemove": [],
+              "eventsToAdd": [
+                {
+                  "title": "考试或作业名称",
+                  "type": "EXAM",
+                  "dueDate": "2026-12-20",
+                  "dueTime": "09:00",
+                  "remindDaysBefore": 7,
+                  "location": "考场或提交平台",
+                  "note": "备注"
+                }
+              ],
+              "eventTitlesToRemove": []
+            }
+            
+            【字段规则】
+            1. 如果用户上传的是完整课表截图并要求导入课表，请把 "replaceAllCourses" 设为 true（若用户说“追加/新增”则设为 false），提取全部课程放入 coursesToAdd。
+            2. 课程字段：dayOfWeek 为 1..7（1=周一..7=周日）；startSection/endSection 为节次整数；startWeek/endWeek 默认 1..16；weekType 仅允许 "ALL"、"ODD"（单周）、"EVEN"（双周）。
+            3. 日程字段：type 仅允许 "EXAM"（考试）、"HOMEWORK"（作业/报告/实验提交）、"OTHER"（其他）；dueDate 必须根据今天日期 $today 精确换算为 "YYYY-MM-DD" 格式；dueTime 为 "HH:mm"（未指定时间可为空字符串 ""）；remindDaysBefore 为提前提醒天数整数（未指定时考试默认 7，作业默认 3，其他默认 2）。
+            4. 如果用户要求修改某门已有课程，请把旧课程名放入 courseNamesToRemove，并把修改后的完整课程放入 coursesToAdd。
+            5. 如果用户只是闲聊或查询（例如问“我明天有什么课”），把所有操作数组留空，在 "reply" 里直接回答即可。
+        """.trimIndent()
+    }
+
+    suspend fun execute(
+        context: Context,
+        instruction: String,
+        imageUri: Uri?,
+        currentData: AppData,
+        config: AiConfig
+    ): Result<AiActionPlan> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(config.apiKey.isNotBlank()) { "请先配置 AI API Key（在上方点「配置 AI」或去「设置」页填入）" }
+            require(config.baseUrl.isNotBlank()) { "请填写 AI 接口 Base URL" }
+            require(config.model.isNotBlank()) { "请填写模型名称（如 glm-4v-flash / qwen-vl-max）" }
+            require(instruction.isNotBlank() || imageUri != null) { "请输入指令或选择一张图片" }
+
+            val today = LocalDate.now()
+            val systemPrompt = buildSystemPrompt(currentData, today)
+            val userText = instruction.trim().ifBlank {
+                "请识别这张图片：如果是课程表请提取所有课程（replaceAllCourses 设为 true）；如果是考试安排或作业通知请提取所有考试/作业日程。"
+            }
+
+            val userMessageContent = if (imageUri != null) {
+                val base64Image = encodeUriToJpegBase64(context, imageUri)
+                buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", JsonPrimitive("text"))
+                        put("text", JsonPrimitive(userText))
+                    })
+                    add(buildJsonObject {
+                        put("type", JsonPrimitive("image_url"))
+                        put("image_url", buildJsonObject {
+                            put("url", JsonPrimitive("data:image/jpeg;base64,$base64Image"))
+                        })
+                    })
+                }
+            } else {
+                JsonPrimitive(userText)
+            }
+
+            val payload = buildJsonObject {
+                put("model", JsonPrimitive(config.model.trim()))
+                put("temperature", JsonPrimitive(0.15))
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", JsonPrimitive("system"))
+                        put("content", JsonPrimitive(systemPrompt))
+                    })
+                    add(buildJsonObject {
+                        put("role", JsonPrimitive("user"))
+                        put("content", userMessageContent)
+                    })
+                })
+            }.toString()
+
+            val endpoint = buildEndpoint(config.baseUrl)
+            val request = Request.Builder()
+                .url(endpoint)
+                .addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val bodyStr = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("AI 接口请求失败 (HTTP ${response.code}): ${bodyStr.take(300)}")
+                }
+                val assistantText = extractAssistantContent(bodyStr)
+                parseAiActionPlan(assistantText, today)
+            }
+        }
+    }
+
+    fun parseAiActionPlan(rawContent: String, fallbackDate: LocalDate = LocalDate.now()): AiActionPlan {
+        val cleaned = TextScheduleParser.extractJsonBlock(rawContent)
+            ?: return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
+
+        val element = runCatching { json.parseToJsonElement(cleaned) }.getOrNull()
+            ?: return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
+
+        // Fallback if model returned a bare array of courses
+        if (element is JsonArray) {
+            val courses = parseCourseList(element)
+            return AiActionPlan(
+                reply = "已识别出 ${courses.size} 门课程，请核对后确认执行。",
+                replaceAllCourses = true,
+                coursesToAdd = courses,
+                rawResponse = rawContent
+            )
+        }
+
+        val obj = element as? JsonObject
+            ?: return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
+
+        val reply = obj["reply"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val replaceAll = obj["replaceAllCourses"]?.jsonPrimitive?.booleanOrNull ?: false
+
+        val coursesArray = obj["coursesToAdd"] as? JsonArray ?: obj["courses"] as? JsonArray
+        val coursesToAdd = coursesArray?.let { parseCourseList(it) } ?: emptyList()
+
+        val removeCourses = (obj["courseNamesToRemove"] as? JsonArray)
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
+        val eventsArray = obj["eventsToAdd"] as? JsonArray ?: obj["events"] as? JsonArray
+        val eventsToAdd = eventsArray?.let { parseEventList(it, fallbackDate) } ?: emptyList()
+
+        val removeEvents = (obj["eventTitlesToRemove"] as? JsonArray)
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
+        val finalReply = reply.ifBlank {
+            buildString {
+                val parts = mutableListOf<String>()
+                if (coursesToAdd.isNotEmpty()) parts.add("新增 ${coursesToAdd.size} 门课程")
+                if (removeCourses.isNotEmpty()) parts.add("移除 ${removeCourses.size} 门旧课程")
+                if (eventsToAdd.isNotEmpty()) parts.add("新增 ${eventsToAdd.size} 条日程提醒")
+                if (removeEvents.isNotEmpty()) parts.add("删除 ${removeEvents.size} 条日程")
+                if (parts.isEmpty()) append("已收到你的指令。")
+                else append("已为你准备好：${parts.joinToString("、")}，请核对后点击确认。")
+            }
+        }
+
+        return AiActionPlan(
+            reply = finalReply,
+            replaceAllCourses = replaceAll,
+            coursesToAdd = coursesToAdd,
+            courseNamesToRemove = removeCourses,
+            eventsToAdd = eventsToAdd,
+            eventTitlesToRemove = removeEvents,
+            rawResponse = rawContent
+        )
+    }
+
+    private fun parseCourseList(array: JsonArray): List<Course> {
+        return array.mapNotNull { item ->
+            val obj = runCatching { item.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (name.isEmpty()) return@mapNotNull null
+            val day = (obj["dayOfWeek"]?.jsonPrimitive?.intOrNull
+                ?: obj["day"]?.jsonPrimitive?.intOrNull
+                ?: return@mapNotNull null).coerceIn(1, 7)
+            val startSec = (obj["startSection"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 16)
+            val endSec = (obj["endSection"]?.jsonPrimitive?.intOrNull ?: startSec).coerceIn(startSec, 16)
+            val startWeek = (obj["startWeek"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 30)
+            val endWeek = (obj["endWeek"]?.jsonPrimitive?.intOrNull ?: 16).coerceIn(startWeek, 30)
+            val rawWt = obj["weekType"]?.jsonPrimitive?.contentOrNull?.uppercase()?.trim() ?: "ALL"
+            val wt = when {
+                rawWt.contains("ODD") || rawWt.contains("单") -> WeekType.ODD
+                rawWt.contains("EVEN") || rawWt.contains("双") -> WeekType.EVEN
+                else -> WeekType.ALL
+            }
+            Course(
+                name = name,
+                dayOfWeek = day,
+                startSection = startSec,
+                endSection = endSec,
+                startWeek = startWeek,
+                endWeek = endWeek,
+                weekType = wt,
+                location = obj["location"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+                teacher = obj["teacher"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            )
+        }
+    }
+
+    private fun parseEventList(array: JsonArray, fallbackDate: LocalDate): List<ReminderEvent> {
+        return array.mapNotNull { item ->
+            val obj = runCatching { item.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (title.isEmpty()) return@mapNotNull null
+            val rawType = obj["type"]?.jsonPrimitive?.contentOrNull?.uppercase()?.trim() ?: "HOMEWORK"
+            val type = when {
+                rawType.contains("EXAM") || rawType.contains("考") -> EventType.EXAM
+                rawType.contains("HOMEWORK") || rawType.contains("作") || rawType.contains("交") -> EventType.HOMEWORK
+                else -> EventType.OTHER
+            }
+            val rawDate = obj["dueDate"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val validDate = ScheduleEngine.parseLocalDateOrNull(rawDate) ?: fallbackDate.plusDays(1)
+            val rawTime = obj["dueTime"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val validTime = ScheduleEngine.parseLocalTime(rawTime)?.let { ScheduleEngine.formatTime(it) }.orEmpty()
+            val defaultDays = when (type) {
+                EventType.EXAM -> 7
+                EventType.HOMEWORK -> 3
+                EventType.OTHER -> 2
+            }
+            val remindDays = (obj["remindDaysBefore"]?.jsonPrimitive?.intOrNull ?: defaultDays).coerceIn(0, 60)
+
+            ReminderEvent(
+                title = title,
+                type = type,
+                dueDate = validDate.toString(),
+                dueTime = validTime,
+                remindDaysBefore = remindDays,
+                location = obj["location"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+                note = obj["note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            )
+        }
+    }
+
+    private fun buildEndpoint(baseUrl: String): String {
+        val clean = baseUrl.trim().trimEnd('/')
+        return if (clean.endsWith("/chat/completions")) clean else "$clean/chat/completions"
+    }
+
+    private fun extractAssistantContent(responseBody: String): String {
+        val root = json.parseToJsonElement(responseBody).jsonObject
+        val choices = root["choices"]?.jsonArray ?: error("返回数据缺少 choices 字段")
+        val first = choices.firstOrNull()?.jsonObject ?: error("choices 为空")
+        val message = first["message"]?.jsonObject ?: error("缺少 message 字段")
+        val contentElement = message["content"] ?: error("缺少 content 字段")
+        return when (contentElement) {
+            is JsonPrimitive -> contentElement.contentOrNull.orEmpty()
+            is JsonArray -> contentElement.mapNotNull { part ->
+                runCatching { part.jsonObject["text"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            }.joinToString("\n")
+            else -> contentElement.toString()
+        }
+    }
+
+    private fun encodeUriToJpegBase64(context: Context, uri: Uri): String {
+        val resolver = context.contentResolver
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
+            ?: error("无法读取所选图片")
+
+        val maxDim = 1600
+        var sampleSize = 1
+        while (boundsOpts.outWidth / sampleSize > maxDim * 2 || boundsOpts.outHeight / sampleSize > maxDim * 2) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val rawBitmap = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, decodeOpts)
+        } ?: error("图片解码失败")
+
+        val scaledBitmap = scaleDownIfNeeded(rawBitmap, maxDim)
+        val out = ByteArrayOutputStream()
+        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+        if (scaledBitmap !== rawBitmap) scaledBitmap.recycle()
+        rawBitmap.recycle()
+
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= maxDim && h <= maxDim) return bitmap
+        val ratio = maxDim.toFloat() / maxOf(w, h).toFloat()
+        val newW = (w * ratio).toInt().coerceAtLeast(1)
+        val newH = (h * ratio).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, newW, newH, true)
+    }
+}

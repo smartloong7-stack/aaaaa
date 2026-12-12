@@ -1,0 +1,214 @@
+package com.classalarm.app
+
+import com.classalarm.app.ai.AiAssistantEngine
+import com.classalarm.app.data.AppData
+import com.classalarm.app.data.AppSettings
+import com.classalarm.app.data.Course
+import com.classalarm.app.data.EventType
+import com.classalarm.app.data.ReminderEvent
+import com.classalarm.app.data.WeekType
+import com.classalarm.app.domain.ScheduleEngine
+import com.classalarm.app.domain.TextScheduleParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+
+class ScheduleLogicTest {
+
+    @Test
+    fun testWeekNumberAndOddEvenFiltering() {
+        val semesterStart = LocalDate.of(2026, 9, 7) // Monday
+        val courses = listOf(
+            Course(
+                name = "高等数学",
+                dayOfWeek = 1,
+                startSection = 1,
+                endSection = 2,
+                startWeek = 1,
+                endWeek = 16,
+                weekType = WeekType.ODD
+            ),
+            Course(
+                name = "大学英语",
+                dayOfWeek = 1,
+                startSection = 3,
+                endSection = 4,
+                startWeek = 1,
+                endWeek = 16,
+                weekType = WeekType.ALL
+            ),
+            Course(
+                name = "实验课",
+                dayOfWeek = 1,
+                startSection = 1,
+                endSection = 2,
+                startWeek = 2,
+                endWeek = 16,
+                weekType = WeekType.EVEN
+            )
+        )
+        val data = AppData(
+            courses = courses,
+            settings = AppSettings(
+                semesterStartDate = semesterStart.toString(),
+                leadMinutes = 45
+            )
+        )
+
+        val week1Mon = ScheduleEngine.getDaySummary(data, LocalDate.of(2026, 9, 7))
+        assertEquals(1, week1Mon.weekNumber)
+        assertEquals(2, week1Mon.courses.size)
+        assertEquals("高等数学", week1Mon.firstCourse?.name)
+        assertEquals(LocalTime.of(8, 0), week1Mon.firstClassStartTime)
+        assertEquals(LocalTime.of(7, 15), week1Mon.suggestedAlarmTime)
+
+        val week2Mon = ScheduleEngine.getDaySummary(data, LocalDate.of(2026, 9, 14))
+        assertEquals(2, week2Mon.weekNumber)
+        assertEquals(2, week2Mon.courses.size)
+        assertEquals("实验课", week2Mon.firstCourse?.name)
+        assertEquals(LocalTime.of(7, 15), week2Mon.suggestedAlarmTime)
+
+        val week1Tue = ScheduleEngine.buildAlarmPlanForDate(data, LocalDate.of(2026, 9, 8))
+        assertNull(week1Tue)
+    }
+
+    @Test
+    fun testEventReminderNDayWindow() {
+        val today = LocalDate.of(2026, 12, 13)
+        val data = AppData(
+            events = listOf(
+                ReminderEvent(
+                    title = "高数期末考试",
+                    type = EventType.EXAM,
+                    dueDate = "2026-12-18", // 5 days away, remind 7 days before -> IN WINDOW
+                    dueTime = "09:00",
+                    remindDaysBefore = 7
+                ),
+                ReminderEvent(
+                    title = "软工实验报告",
+                    type = EventType.HOMEWORK,
+                    dueDate = "2026-12-15", // 2 days away, remind 3 days before -> IN WINDOW
+                    dueTime = "23:59",
+                    remindDaysBefore = 3
+                ),
+                ReminderEvent(
+                    title = "下月英语竞赛",
+                    type = EventType.EXAM,
+                    dueDate = "2027-01-10", // 28 days away, remind 7 days before -> NOT IN WINDOW
+                    remindDaysBefore = 7
+                ),
+                ReminderEvent(
+                    title = "已提交的物理作业",
+                    type = EventType.HOMEWORK,
+                    dueDate = "2026-12-14", // 1 day away, but completed -> NOT IN WINDOW
+                    remindDaysBefore = 3,
+                    isCompleted = true
+                )
+            )
+        )
+
+        val active = ScheduleEngine.getActiveReminderWindowEvents(data, today)
+        assertEquals(2, active.size)
+        assertEquals("软工实验报告", active[0].event.title)
+        assertEquals(2L, active[0].daysRemaining)
+        assertEquals("还有2天", active[0].countdownTag())
+
+        assertEquals("高数期末考试", active[1].event.title)
+        assertEquals(5L, active[1].daysRemaining)
+        assertTrue(active[1].isInReminderWindow)
+    }
+
+    @Test
+    fun testAiAssistantMixedActionPlanParsing() {
+        val rawAiJson = """
+            ```json
+            {
+              "reply": "已为你添加数据结构课程，以及软工实验报告和高数考试提醒。",
+              "replaceAllCourses": false,
+              "coursesToAdd": [
+                {
+                  "name": "数据结构",
+                  "dayOfWeek": 3,
+                  "startSection": 1,
+                  "endSection": 2,
+                  "startWeek": 1,
+                  "endWeek": 16,
+                  "weekType": "ODD",
+                  "location": "信息楼402"
+                }
+              ],
+              "courseNamesToRemove": ["旧数据结构"],
+              "eventsToAdd": [
+                {
+                  "title": "软件工程实验报告",
+                  "type": "HOMEWORK",
+                  "dueDate": "2026-12-18",
+                  "dueTime": "23:59",
+                  "remindDaysBefore": 3,
+                  "location": "学习通"
+                },
+                {
+                  "title": "高等数学期末考试",
+                  "type": "EXAM",
+                  "dueDate": "2026-12-25",
+                  "dueTime": "09:00",
+                  "remindDaysBefore": 7,
+                  "location": "教A101"
+                }
+              ],
+              "eventTitlesToRemove": []
+            }
+            ```
+        """.trimIndent()
+
+        val plan = AiAssistantEngine.parseAiActionPlan(rawAiJson, LocalDate.of(2026, 12, 13))
+        assertTrue(plan.hasAnyActions())
+        assertFalse(plan.replaceAllCourses)
+        assertEquals(1, plan.coursesToAdd.size)
+        assertEquals("数据结构", plan.coursesToAdd[0].name)
+        assertEquals(WeekType.ODD, plan.coursesToAdd[0].weekType)
+        assertEquals(listOf("旧数据结构"), plan.courseNamesToRemove)
+        assertEquals(2, plan.eventsToAdd.size)
+        assertEquals(EventType.HOMEWORK, plan.eventsToAdd[0].type)
+        assertEquals(3, plan.eventsToAdd[0].remindDaysBefore)
+        assertEquals(EventType.EXAM, plan.eventsToAdd[1].type)
+        assertEquals(7, plan.eventsToAdd[1].remindDaysBefore)
+    }
+
+    @Test
+    fun testTextScheduleParserChineseLines() {
+        val input = """
+            周一 1-2节 高等数学 1-16周 教A201
+            周三 3-4节 数据结构 1-16周(单) 信息楼402
+            星期五 第5-6节 线性代数 2-16周双 教B108
+        """.trimIndent()
+
+        val result = TextScheduleParser.parse(input)
+        assertEquals(3, result.courses.size)
+
+        val c1 = result.courses[0]
+        assertEquals(1, c1.dayOfWeek)
+        assertEquals(1, c1.startSection)
+        assertEquals(2, c1.endSection)
+        assertEquals("高等数学", c1.name)
+        assertEquals("教A201", c1.location)
+        assertEquals(WeekType.ALL, c1.weekType)
+
+        val c2 = result.courses[1]
+        assertEquals(3, c2.dayOfWeek)
+        assertEquals(WeekType.ODD, c2.weekType)
+
+        val c3 = result.courses[2]
+        assertEquals(5, c3.dayOfWeek)
+        assertEquals(5, c3.startSection)
+        assertEquals(6, c3.endSection)
+        assertEquals(2, c3.startWeek)
+        assertEquals(WeekType.EVEN, c3.weekType)
+        assertNotNull(c3.id)
+    }
+}

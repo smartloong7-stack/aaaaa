@@ -1,0 +1,441 @@
+package com.classalarm.app.ui.screens
+
+import android.Manifest
+import android.app.DatePickerDialog
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.classalarm.app.alarm.SystemAlarmWriter
+import com.classalarm.app.data.AiConfig
+import com.classalarm.app.data.AppData
+import com.classalarm.app.data.SectionTime
+import com.classalarm.app.domain.ScheduleEngine
+import com.classalarm.app.notification.LockScreenCardManager
+import java.time.LocalDate
+
+@Composable
+fun SettingsTab(
+    appData: AppData,
+    onUpdateSemesterStart: (String) -> Unit,
+    onUpdateTotalWeeks: (Int) -> Unit,
+    onUpdateLockScreenCard: (Boolean) -> Unit,
+    onUpdateSilentAlarmMode: (Boolean) -> Unit,
+    onUpdateAiConfig: (AiConfig) -> Unit,
+    onUpdateSectionTime: (Int, String, String) -> Unit,
+    onResetSectionTimes: () -> Unit,
+    onRefreshSurfaces: () -> Unit,
+    onClearWrittenMarks: () -> Unit
+) {
+    val context = LocalContext.current
+    var showApiKey by remember { mutableStateOf(false) }
+    var editingSection by remember { mutableStateOf<SectionTime?>(null) }
+    var totalWeeksInput by remember(appData.settings.totalWeeks) {
+        mutableStateOf(appData.settings.totalWeeks.toString())
+    }
+
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onUpdateLockScreenCard(true)
+            Toast.makeText(context, "已开启锁屏今明课表卡片！", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "未授予通知权限，无法在锁屏显示常驻课表卡片", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Desktop Widget & Lock Screen Card (vivo / OriginOS Guide)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "桌面小组件与锁屏显示（OriginOS 7 适配）",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "未解锁锁屏显示今明课数与临近日程",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "以静默公开卡片常驻锁屏和通知栏（不响铃不震动），亮屏免解锁即看今明课数、早课时间及提前 N 天考试/作业倒计时",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = appData.settings.lockScreenCardEnabled,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable && !LockScreenCardManager.hasNotificationPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onUpdateLockScreenCard(wantEnable)
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = "vivo OriginOS 7 使用小贴士：\n" +
+                            "1. 桌面组件：长按或双指捏合桌面 → 原子组件/挂件 → 添加「课表闹钟 · 今明课表」，当有考试/作业进入提前 N 天窗口时会自动亮起倒计时条。\n" +
+                            "2. 未解锁锁屏查看：点下方「通知与锁屏设置」→ 确认开启「锁屏显示」且显示完整内容。\n" +
+                            "3. 每日零点自动刷新：点下方「自启动/后台权限」→ 开启「自启动」与「允许后台高耗电」，保证零点自动更新今明课数和倒计时天数。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = { SystemAlarmWriter.openNotificationSettings(context) }
+                        ) {
+                            Text("通知与锁屏设置")
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = { SystemAlarmWriter.openAppDetailsSettings(context) }
+                        ) {
+                            Text("自启动/后台权限")
+                        }
+                    }
+
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            onRefreshSurfaces()
+                            Toast.makeText(context, "已刷新桌面小组件与锁屏卡片", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text("立即刷新小组件和锁屏卡片")
+                    }
+                }
+            }
+        }
+
+        // 2. Semester Settings
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "学期与周次设置",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    val startDate = ScheduleEngine.parseLocalDate(appData.settings.semesterStartDate)
+                    val curWeek = ScheduleEngine.getWeekNumber(LocalDate.now(), startDate)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("第 1 周周一日期", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "${appData.settings.semesterStartDate}（当前算作第 $curWeek 周）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                DatePickerDialog(
+                                    context,
+                                    { _, year, month, dayOfMonth ->
+                                        val picked = LocalDate.of(year, month + 1, dayOfMonth)
+                                        onUpdateSemesterStart(picked.toString())
+                                    },
+                                    startDate.year,
+                                    startDate.monthValue - 1,
+                                    startDate.dayOfMonth
+                                ).show()
+                            }
+                        ) {
+                            Text("选择日期")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = totalWeeksInput,
+                            onValueChange = {
+                                totalWeeksInput = it.filter(Char::isDigit)
+                                totalWeeksInput.toIntOrNull()?.let { w ->
+                                    if (w in 1..30) onUpdateTotalWeeks(w)
+                                }
+                            },
+                            label = { Text("本学期总周数") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. System Alarm Behavior
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "系统闹钟写入行为",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("尝试静默写入（跳过时钟界面）", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "关闭时每次会跳转到系统时钟确认（OriginOS 最稳）；开启后可尝试一键静默批量写入",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = appData.settings.silentAlarmMode,
+                            onCheckedChange = onUpdateSilentAlarmMode
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onClearWrittenMarks()
+                            Toast.makeText(context, "已清空「已写入」状态标记", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text("重置闹钟「已写入」标记")
+                    }
+                }
+            }
+        }
+
+        // 4. Section Times Editor
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "作息时间表（点击可修改）",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = {
+                            onResetSectionTimes()
+                            Toast.makeText(context, "已恢复默认作息时间", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Text("恢复默认")
+                        }
+                    }
+
+                    appData.settings.sectionTimes.forEach { st ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "第 ${st.section} 节",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            TextButton(onClick = { editingSection = st }) {
+                                Text("${st.startTime} - ${st.endTime}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. AI Vision API Settings
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "AI 助手接口配置（指令 + 识图）",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    AiConfigQuickEditor(
+                        config = appData.settings.aiConfig,
+                        showApiKey = showApiKey,
+                        onToggleShowApiKey = { showApiKey = !showApiKey },
+                        onUpdate = onUpdateAiConfig
+                    )
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+    editingSection?.let { st ->
+        SectionTimeEditDialog(
+            sectionTime = st,
+            onDismiss = { editingSection = null },
+            onSave = { start, end ->
+                onUpdateSectionTime(st.section, start, end)
+                editingSection = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun SectionTimeEditDialog(
+    sectionTime: SectionTime,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var start by remember { mutableStateOf(sectionTime.startTime) }
+    var end by remember { mutableStateOf(sectionTime.endTime) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("修改第 ${sectionTime.section} 节时间") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = start,
+                    onValueChange = { start = it; error = null },
+                    label = { Text("上课时间 (如 08:00)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = end,
+                    onValueChange = { end = it; error = null },
+                    label = { Text("下课时间 (如 08:45)") },
+                    singleLine = true
+                )
+                if (error != null) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsedStart = ScheduleEngine.parseLocalTime(start)
+                    val parsedEnd = ScheduleEngine.parseLocalTime(end)
+                    if (parsedStart == null || parsedEnd == null) {
+                        error = "时间格式不正确，请使用 HH:mm（例如 08:00）"
+                    } else {
+                        onSave(
+                            ScheduleEngine.formatTime(parsedStart),
+                            ScheduleEngine.formatTime(parsedEnd)
+                        )
+                    }
+                }
+            ) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
