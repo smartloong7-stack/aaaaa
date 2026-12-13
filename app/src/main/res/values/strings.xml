@@ -2,5 +2,11 @@
 <resources>
     <string name="app_name">课表闹钟</string>
     <string name="widget_name">今明课表</string>
-    <string name="widget_description">在桌面或锁屏快速查看今天和明天有几节课及早课时间</string>
+    <string name="widget_description">在桌面或锁屏快速查看今天和明天有几节课、临近考试作业倒计时及一键语音速记</string>
+    <string name="shortcut_voice_short">语音记课/日程</string>
+    <string name="shortcut_voice_long">一句话语音添加课程或考试作业日程</string>
+    <string name="shortcut_alarm_short">设明天早课闹钟</string>
+    <string name="shortcut_alarm_long">一键写入明天第一节课系统闹钟</string>
+    <string name="tile_quick_voice">语音记课/日程</string>
+    <string name="share_quick_ai">课表闹钟 · AI速记</string>
 </resources>

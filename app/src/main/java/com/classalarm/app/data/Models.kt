@@ -86,7 +86,8 @@ data class AppSettings(
     val scheduleBgImagePath: String = "",
     val scheduleBgPresetId: String = "default",
     val scheduleBgOverlayAlpha: Float = 0.35f,
-    val scheduleBgRevision: Long = 0L
+    val scheduleBgRevision: Long = 0L,
+    val quickVoiceAutoCommit: Boolean = true
 )
 
 @Serializable

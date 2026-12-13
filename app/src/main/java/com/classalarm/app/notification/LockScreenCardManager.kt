@@ -22,10 +22,13 @@ import java.time.LocalDate
 object LockScreenCardManager {
 
     const val CHANNEL_ID = "class_alarm_lockscreen_summary"
+    const val RESULT_CHANNEL_ID = "class_alarm_quick_result"
     private const val NOTIFICATION_ID = 1001
+    private const val RESULT_NOTIFICATION_ID = 1002
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "锁屏课表与日程倒计时卡片",
@@ -38,9 +41,41 @@ object LockScreenCardManager {
                 enableVibration(false)
                 setSound(null, null)
             }
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
+
+            val resultChannel = NotificationChannel(
+                RESULT_CHANNEL_ID,
+                "语音/快捷设定结果反馈",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "通过蓝心小V快捷指令或语音速记静默添加课程/日程后的结果提示"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            nm.createNotificationChannel(resultChannel)
         }
+    }
+
+    fun notifyQuickResult(context: Context, title: String, content: String) {
+        ensureChannel(context)
+        if (!hasNotificationPermission(context)) return
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            RESULT_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_alarm)
+            .setContentTitle(title)
+            .setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(RESULT_NOTIFICATION_ID, notification) }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {

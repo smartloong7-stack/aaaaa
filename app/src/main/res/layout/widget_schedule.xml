@@ -15,24 +15,41 @@
         android:paddingBottom="6dp">
 
         <TextView
-            android:id="@+id/widget_header_title"
+            android:id="@+id/widget_week_badge"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="今明课表 · 日程"
+            android:text="第1周 · 单周"
             android:textColor="@color/widget_title"
             android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_week_badge"
+            android:id="@+id/widget_btn_voice"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="第1周"
-            android:textColor="@color/widget_subtitle"
-            android:textSize="11sp" />
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_card_today"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="🎤 语音"
+            android:textColor="@color/widget_accent_today"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_alarm"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_card_tomorrow"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="⏰ 明闹钟"
+            android:textColor="@color/widget_accent_tomorrow"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
@@ -127,7 +144,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- N-day Exam / Homework Countdown Reminder Banner (shown automatically when due <= N days) -->
+    <!-- N-day Exam / Homework Countdown Reminder Banner -->
     <LinearLayout
         android:id="@+id/widget_event_banner"
         android:layout_width="match_parent"

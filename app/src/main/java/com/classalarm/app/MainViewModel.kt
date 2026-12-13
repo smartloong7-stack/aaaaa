@@ -78,6 +78,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.updateSettings { it.copy(silentAlarmMode = enabled) }
     }
 
+    fun updateQuickVoiceAutoCommit(enabled: Boolean) {
+        repository.updateSettings { it.copy(quickVoiceAutoCommit = enabled) }
+    }
+
     fun updateAiConfig(config: AiConfig) {
         repository.updateSettings { it.copy(aiConfig = config) }
     }

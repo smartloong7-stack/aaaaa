@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import com.classalarm.app.MainActivity
@@ -14,6 +15,7 @@ import com.classalarm.app.data.ScheduleRepository
 import com.classalarm.app.data.dayOfWeekLabel
 import com.classalarm.app.domain.ScheduleEngine
 import com.classalarm.app.notification.DailyRefreshReceiver
+import com.classalarm.app.quick.QuickVoiceActivity
 import java.time.LocalDate
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
@@ -126,6 +128,30 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+            // Quick Voice Floating Bubble button (zero full-screen switch!)
+            val voiceIntent = Intent(Intent.ACTION_VIEW, Uri.parse("classalarm://voice"), context, QuickVoiceActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            val voicePi = PendingIntent.getActivity(
+                context,
+                101,
+                voiceIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_btn_voice, voicePi)
+
+            // Quick Tomorrow Alarm button
+            val alarmIntent = Intent(Intent.ACTION_VIEW, Uri.parse("classalarm://alarm/tomorrow"), context, QuickVoiceActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            val alarmPi = PendingIntent.getActivity(
+                context,
+                102,
+                alarmIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_btn_alarm, alarmPi)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

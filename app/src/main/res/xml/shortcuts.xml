@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_voice_add"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_alarm"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="classalarm://voice"
+            android:targetPackage="com.classalarm.app"
+            android:targetClass="com.classalarm.app.quick.QuickVoiceActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="quick_tomorrow_alarm"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_alarm"
+        android:shortcutShortLabel="@string/shortcut_alarm_short"
+        android:shortcutLongLabel="@string/shortcut_alarm_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="classalarm://alarm/tomorrow"
+            android:targetPackage="com.classalarm.app"
+            android:targetClass="com.classalarm.app.quick.QuickVoiceActivity" />
+    </shortcut>
+</shortcuts>

@@ -2,6 +2,10 @@ package com.classalarm.app.ui.screens
 
 import android.Manifest
 import android.app.DatePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
@@ -51,6 +55,7 @@ import com.classalarm.app.data.AppData
 import com.classalarm.app.data.SectionTime
 import com.classalarm.app.domain.ScheduleEngine
 import com.classalarm.app.notification.LockScreenCardManager
+import com.classalarm.app.quick.QuickVoiceActivity
 import java.time.LocalDate
 
 @Composable
@@ -63,6 +68,7 @@ fun SettingsTab(
     onUpdateTotalWeeks: (Int) -> Unit,
     onUpdateLockScreenCard: (Boolean) -> Unit,
     onUpdateSilentAlarmMode: (Boolean) -> Unit,
+    onUpdateQuickVoiceAutoCommit: (Boolean) -> Unit,
     onUpdateAiConfig: (AiConfig) -> Unit,
     onTestAiConnection: () -> Unit,
     onPickBackgroundImage: (Uri) -> Unit,
@@ -125,11 +131,107 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "v1.4.0",
+                        text = "v1.5.0",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+        }
+
+        // 0.0 XiaoV & Zero-Screen-Switch Voice Quick Actions Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "蓝心小V联动 & 不切屏语音速记",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("说完自动静默写入（免二次确认）", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "开启后：语音说完或通过分享/小V传指令，DeepSeek 解析完自动写入并关闭浮层",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = appData.settings.quickVoiceAutoCommit,
+                            onCheckedChange = onUpdateQuickVoiceAutoCommit
+                        )
+                    }
+
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val i = Intent(Intent.ACTION_VIEW, Uri.parse("classalarm://voice"), context, QuickVoiceActivity::class.java)
+                            context.startActivity(i)
+                        }
+                    ) {
+                        Text("立即试一下「不切屏语音速记」")
+                    }
+
+                    Text(
+                        text = "OriginOS 7 三种零切屏玩法：\n" +
+                            "1. 桌面小组件右上角直接点「🎤 语音」或「⏰ 明闹钟」；\n" +
+                            "2. 下拉控制中心 → 编辑快捷开关 → 拖出「语音记课/日程」磁贴，任意软件内下拉即说；\n" +
+                            "3. 蓝心小V → 快捷指令/自定义口令 → 绑定打开链接（点下方一键复制）或在微信/QQ群长按考试作业通知「分享 → 课表闹钟·AI速记」。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Voice DeepLink", "classalarm://voice"))
+                                Toast.makeText(context, "已复制语音口令链接：classalarm://voice", Toast.LENGTH_SHORT).show()
+                            }
+                        ) {
+                            Text("复制语音链接", style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Alarm DeepLink", "classalarm://alarm/tomorrow"))
+                                Toast.makeText(context, "已复制明日闹钟链接：classalarm://alarm/tomorrow", Toast.LENGTH_SHORT).show()
+                            }
+                        ) {
+                            Text("复制闹钟链接", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val sample = "classalarm://ai?text=明天交作业提前3天提醒&auto=1"
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Silent AI DeepLink", sample))
+                            Toast.makeText(context, "已复制静默无界面执行模板链接", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text("复制静默执行链接模板（classalarm://ai?text=...&auto=1）", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

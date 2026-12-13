@@ -187,6 +187,7 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                     onUpdateTotalWeeks = viewModel::updateTotalWeeks,
                     onUpdateLockScreenCard = viewModel::updateLockScreenCardEnabled,
                     onUpdateSilentAlarmMode = viewModel::updateSilentAlarmMode,
+                    onUpdateQuickVoiceAutoCommit = viewModel::updateQuickVoiceAutoCommit,
                     onUpdateAiConfig = viewModel::updateAiConfig,
                     onTestAiConnection = viewModel::testAiConnection,
                     onPickBackgroundImage = viewModel::setScheduleBackgroundImage,
