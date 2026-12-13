@@ -59,12 +59,7 @@ data class AiConfig(
     val providerName: String = "DeepSeek 多模态（文字+识图）",
     val baseUrl: String = "https://api.deepseek.com/v1",
     val apiKey: String = "",
-    val model: String = "deepseek-flash",
-    // Optional dedicated vision model (used automatically when user attaches a screenshot)
-    val visionEnabled: Boolean = false,
-    val visionBaseUrl: String = "https://api.deepseek.com/v1",
-    val visionApiKey: String = "",
-    val visionModel: String = "deepseek-flash"
+    val model: String = "deepseek-flash"
 ) {
     fun isPrimaryTextOnlyDeepSeek(): Boolean {
         val m = model.trim().lowercase()

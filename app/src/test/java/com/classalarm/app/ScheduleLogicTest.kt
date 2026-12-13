@@ -214,50 +214,38 @@ class ScheduleLogicTest {
     }
 
     @Test
-    fun testDeepSeekRoutingAndDualVisionModel() {
-        val deepSeekOnly = AiConfig(
-            providerName = "DeepSeek",
+    fun testSingleDeepSeekInterfaceRouting() {
+        val deepSeekTextOnly = AiConfig(
+            providerName = "DeepSeek 纯文字",
             baseUrl = "https://api.deepseek.com/v1",
             apiKey = "sk-test-deepseek",
-            model = "deepseek-chat",
-            visionEnabled = false
+            model = "deepseek-chat"
         )
-        assertTrue(deepSeekOnly.isPrimaryTextOnlyDeepSeek())
+        assertTrue(deepSeekTextOnly.isPrimaryTextOnlyDeepSeek())
 
-        val textEndpoint = AiAssistantEngine.resolveEndpoint(deepSeekOnly, hasImage = false)
+        val textEndpoint = AiAssistantEngine.resolveEndpoint(deepSeekTextOnly, hasImage = false)
         assertEquals("deepseek-chat", textEndpoint.model)
         assertTrue(textEndpoint.useDeepSeekJsonMode)
 
         var threwFriendlyError = false
         try {
-            AiAssistantEngine.resolveEndpoint(deepSeekOnly, hasImage = true)
+            AiAssistantEngine.resolveEndpoint(deepSeekTextOnly, hasImage = true)
         } catch (e: IllegalStateException) {
-            threwFriendlyError = e.message?.contains("DeepSeek") == true
+            threwFriendlyError = e.message?.contains("deepseek-flash") == true
         }
         assertTrue(threwFriendlyError)
 
-        val dualModel = deepSeekOnly.copy(
-            visionEnabled = true,
-            visionBaseUrl = "https://api.deepseek.com/v1",
-            visionApiKey = "sk-test-deepseek",
-            visionModel = "deepseek-flash"
-        )
-        val imageEndpoint = AiAssistantEngine.resolveEndpoint(dualModel, hasImage = true)
-        assertEquals("deepseek-flash", imageEndpoint.model)
-        assertEquals("sk-test-deepseek", imageEndpoint.apiKey)
-        assertFalse(imageEndpoint.useDeepSeekJsonMode)
-
-        // Native multimodal deepseek-flash as primary model works for BOTH text & images directly!
-        val deepSeekFlashPrimary = AiConfig(
+        val deepSeekFlash = AiConfig(
             providerName = "DeepSeek 多模态",
             baseUrl = "https://api.deepseek.com/v1",
             apiKey = "sk-test-deepseek",
-            model = "deepseek-flash",
-            visionEnabled = false
+            model = "deepseek-flash"
         )
-        assertFalse(deepSeekFlashPrimary.isPrimaryTextOnlyDeepSeek())
-        val flashImageEndpoint = AiAssistantEngine.resolveEndpoint(deepSeekFlashPrimary, hasImage = true)
+        assertFalse(deepSeekFlash.isPrimaryTextOnlyDeepSeek())
+        val flashImageEndpoint = AiAssistantEngine.resolveEndpoint(deepSeekFlash, hasImage = true)
         assertEquals("deepseek-flash", flashImageEndpoint.model)
+        assertEquals("sk-test-deepseek", flashImageEndpoint.apiKey)
+        assertFalse(flashImageEndpoint.useDeepSeekJsonMode)
     }
 
     @Test

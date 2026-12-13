@@ -70,28 +70,16 @@ object AiAssistantEngine {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun resolveEndpoint(config: AiConfig, hasImage: Boolean): EffectiveModelEndpoint {
-        if (hasImage) {
-            if (config.visionEnabled && config.visionApiKey.isNotBlank()) {
-                require(config.visionBaseUrl.isNotBlank()) { "请填写独立识图接口的 Base URL" }
-                require(config.visionModel.isNotBlank()) { "请填写独立识图模型名称（如 glm-4v-flash）" }
-                return EffectiveModelEndpoint(
-                    baseUrl = config.visionBaseUrl.trim(),
-                    apiKey = config.visionApiKey.trim(),
-                    model = config.visionModel.trim(),
-                    useDeepSeekJsonMode = false
-                )
-            }
-            if (config.isPrimaryTextOnlyDeepSeek()) {
-                error(
-                    "当前选中的模型（${config.model}）是纯文字模型，暂不支持直接看图。\n" +
-                        "最简解决办法：点上方「配置 AI」，将预设切换为「DeepSeek 多模态（deepseek-flash）」——使用同一个 DeepSeek API Key 即可直接识图！"
-                )
-            }
+        if (hasImage && config.isPrimaryTextOnlyDeepSeek()) {
+            error(
+                "当前选中的模型（${config.model}）是纯文字模型，暂不支持直接看图。\n" +
+                    "请点上方预设直接切换为「DeepSeek 多模态（deepseek-flash）」——使用同一个 DeepSeek API Key 即可直接识图！"
+            )
         }
 
-        require(config.apiKey.isNotBlank()) { "请先配置 AI API Key（在上方点「配置 AI」或去「设置」页填入）" }
+        require(config.apiKey.isNotBlank()) { "请先配置 AI API Key（在上方点「接入 DeepSeek / AI」或去「设置」页填入）" }
         require(config.baseUrl.isNotBlank()) { "请填写 AI 接口 Base URL" }
-        require(config.model.isNotBlank()) { "请填写模型名称（如 deepseek-chat / glm-4v-flash）" }
+        require(config.model.isNotBlank()) { "请填写模型名称（如 deepseek-flash）" }
 
         val isDeepSeekChat = !hasImage && config.model.trim().equals("deepseek-chat", ignoreCase = true)
         return EffectiveModelEndpoint(

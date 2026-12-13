@@ -47,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -627,7 +626,6 @@ fun AiConfigQuickEditor(
     val activePreset = AI_PROVIDER_PRESETS.firstOrNull {
         it.baseUrl == config.baseUrl && it.model == config.model
     }
-    var showVisionKey by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("快捷预设服务商：", style = MaterialTheme.typography.labelMedium)
@@ -672,7 +670,7 @@ fun AiConfigQuickEditor(
         OutlinedTextField(
             value = config.model,
             onValueChange = { onUpdate(config.copy(model = it)) },
-            label = { Text("模型名称（如 deepseek-chat / glm-4v-flash）") },
+            label = { Text("模型名称（推荐 deepseek-flash）") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -705,73 +703,6 @@ fun AiConfigQuickEditor(
                     Text("正在测试连接...")
                 } else {
                     Text("测试当前 AI 接口连通性")
-                }
-            }
-        }
-
-        // Dedicated optional vision model (great when primary model is DeepSeek)
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "独立识图接口（配合 DeepSeek 看图）",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "开启后：打字指令走主模型（DeepSeek），发课表/通知截图时自动走下方视觉模型",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = config.visionEnabled,
-                        onCheckedChange = { onUpdate(config.copy(visionEnabled = it)) }
-                    )
-                }
-
-                if (config.visionEnabled) {
-                    OutlinedTextField(
-                        value = config.visionBaseUrl,
-                        onValueChange = { onUpdate(config.copy(visionBaseUrl = it)) },
-                        label = { Text("识图 Base URL（如 https://api.deepseek.com/v1）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = config.visionModel,
-                        onValueChange = { onUpdate(config.copy(visionModel = it)) },
-                        label = { Text("识图模型（如 deepseek-flash / qwen-vl-max）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = config.visionApiKey,
-                        onValueChange = { onUpdate(config.copy(visionApiKey = it)) },
-                        label = { Text("识图 API Key") },
-                        singleLine = true,
-                        visualTransformation = if (showVisionKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            TextButton(onClick = { showVisionKey = !showVisionKey }) {
-                                Text(if (showVisionKey) "隐藏" else "显示")
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }
