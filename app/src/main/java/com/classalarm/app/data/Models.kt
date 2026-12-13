@@ -158,19 +158,19 @@ fun defaultSemesterMonday(): String {
 }
 
 fun defaultSectionTimes(): List<SectionTime> = listOf(
-    SectionTime(1, "08:00", "08:45"),
-    SectionTime(2, "08:55", "09:40"),
-    SectionTime(3, "10:10", "10:55"),
-    SectionTime(4, "11:05", "11:50"),
-    SectionTime(5, "14:00", "14:45"),
-    SectionTime(6, "14:55", "15:40"),
-    SectionTime(7, "16:10", "16:55"),
-    SectionTime(8, "17:05", "17:50"),
-    SectionTime(9, "19:00", "19:45"),
-    SectionTime(10, "19:55", "20:40"),
-    SectionTime(11, "20:50", "21:35"),
-    SectionTime(12, "21:45", "22:30"),
-    SectionTime(13, "22:35", "23:20")
+    SectionTime(1, "08:30", "09:15"),
+    SectionTime(2, "09:25", "10:10"),
+    SectionTime(3, "10:30", "11:15"),
+    SectionTime(4, "11:25", "12:10"),
+    SectionTime(5, "12:20", "13:05"),
+    SectionTime(6, "13:05", "13:50"),
+    SectionTime(7, "14:00", "14:45"),
+    SectionTime(8, "14:55", "15:40"),
+    SectionTime(9, "16:00", "16:45"),
+    SectionTime(10, "16:55", "17:40"),
+    SectionTime(11, "19:00", "19:45"),
+    SectionTime(12, "19:55", "20:40"),
+    SectionTime(13, "20:40", "21:25")
 )
 
 fun dayOfWeekLabel(dayOfWeek: Int): String = when (dayOfWeek) {

@@ -131,7 +131,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "v1.6.2",
+                        text = "v1.6.3",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -567,9 +567,9 @@ fun SettingsTab(
                         )
                         TextButton(onClick = {
                             onResetSectionTimes()
-                            Toast.makeText(context, "已恢复默认作息时间", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "已恢复长安校区默认作息时间", Toast.LENGTH_SHORT).show()
                         }) {
-                            Text("恢复默认")
+                            Text("长安校区默认")
                         }
                     }
 

@@ -65,14 +65,14 @@ class ScheduleLogicTest {
         assertEquals(1, week1Mon.weekNumber)
         assertEquals(2, week1Mon.courses.size)
         assertEquals("高等数学", week1Mon.firstCourse?.name)
-        assertEquals(LocalTime.of(8, 0), week1Mon.firstClassStartTime)
-        assertEquals(LocalTime.of(7, 15), week1Mon.suggestedAlarmTime)
+        assertEquals(LocalTime.of(8, 30), week1Mon.firstClassStartTime)
+        assertEquals(LocalTime.of(7, 45), week1Mon.suggestedAlarmTime)
 
         val week2Mon = ScheduleEngine.getDaySummary(data, LocalDate.of(2026, 9, 14))
         assertEquals(2, week2Mon.weekNumber)
         assertEquals(2, week2Mon.courses.size)
         assertEquals("实验课", week2Mon.firstCourse?.name)
-        assertEquals(LocalTime.of(7, 15), week2Mon.suggestedAlarmTime)
+        assertEquals(LocalTime.of(7, 45), week2Mon.suggestedAlarmTime)
 
         val week1Tue = ScheduleEngine.buildAlarmPlanForDate(data, LocalDate.of(2026, 9, 8))
         assertNull(week1Tue)
