@@ -82,7 +82,11 @@ data class AppSettings(
     val silentAlarmMode: Boolean = false, // OriginOS 7 default false for reliable confirmation
     val sectionTimes: List<SectionTime> = defaultSectionTimes(),
     val aiConfig: AiConfig = AiConfig(),
-    val writtenAlarmKeys: Set<String> = emptySet()
+    val writtenAlarmKeys: Set<String> = emptySet(),
+    val scheduleBgImagePath: String = "",
+    val scheduleBgPresetId: String = "default",
+    val scheduleBgOverlayAlpha: Float = 0.35f,
+    val scheduleBgRevision: Long = 0L
 )
 
 @Serializable

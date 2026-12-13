@@ -8,6 +8,7 @@ import com.classalarm.app.ai.AiActionPlan
 import com.classalarm.app.ai.AiAssistantEngine
 import com.classalarm.app.data.AiConfig
 import com.classalarm.app.data.AppData
+import com.classalarm.app.data.BackgroundImageStore
 import com.classalarm.app.data.Course
 import com.classalarm.app.data.ReminderEvent
 import com.classalarm.app.data.ScheduleRepository
@@ -79,6 +80,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateAiConfig(config: AiConfig) {
         repository.updateSettings { it.copy(aiConfig = config) }
+    }
+
+    fun setScheduleBackgroundImage(uri: Uri) {
+        viewModelScope.launch {
+            val saved = BackgroundImageStore.saveFromUri(getApplication(), uri)
+            saved.onSuccess { path ->
+                repository.updateSettings {
+                    it.copy(
+                        scheduleBgImagePath = path,
+                        scheduleBgRevision = System.currentTimeMillis()
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearScheduleBackgroundImage() {
+        BackgroundImageStore.clear(getApplication())
+        repository.updateSettings {
+            it.copy(
+                scheduleBgImagePath = "",
+                scheduleBgRevision = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun updateScheduleBgPreset(presetId: String) {
+        repository.updateSettings { it.copy(scheduleBgPresetId = presetId) }
+    }
+
+    fun updateScheduleBgOverlayAlpha(alpha: Float) {
+        repository.updateSettings { it.copy(scheduleBgOverlayAlpha = alpha.coerceIn(0.05f, 0.85f)) }
     }
 
     fun updateSectionTime(section: Int, startTime: String, endTime: String) {

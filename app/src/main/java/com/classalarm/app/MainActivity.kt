@@ -149,7 +149,11 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                     onDeleteCourse = viewModel::deleteCourse,
                     onUpsertEvent = viewModel::upsertEvent,
                     onToggleEventCompleted = viewModel::toggleEventCompleted,
-                    onDeleteEvent = viewModel::deleteEvent
+                    onDeleteEvent = viewModel::deleteEvent,
+                    onPickBackgroundImage = viewModel::setScheduleBackgroundImage,
+                    onClearBackgroundImage = viewModel::clearScheduleBackgroundImage,
+                    onSelectBackgroundPreset = viewModel::updateScheduleBgPreset,
+                    onUpdateBackgroundOverlayAlpha = viewModel::updateScheduleBgOverlayAlpha
                 )
                 2 -> EventsTab(
                     appData = appData,
