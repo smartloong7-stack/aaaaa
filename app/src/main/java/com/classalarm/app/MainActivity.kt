@@ -159,6 +159,7 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                     appData = appData,
                     state = assistantState,
                     onUpdateAiConfig = viewModel::updateAiConfig,
+                    onTestConnection = viewModel::testAiConnection,
                     onSendInstruction = viewModel::sendAiInstruction,
                     onParseText = viewModel::parseTextToPendingPlan,
                     onUpdatePendingCourse = viewModel::updatePendingCourse,

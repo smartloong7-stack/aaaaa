@@ -1,6 +1,7 @@
 package com.classalarm.app
 
 import com.classalarm.app.ai.AiAssistantEngine
+import com.classalarm.app.data.AiConfig
 import com.classalarm.app.data.AppData
 import com.classalarm.app.data.AppSettings
 import com.classalarm.app.data.Course
@@ -210,5 +211,40 @@ class ScheduleLogicTest {
         assertEquals(2, c3.startWeek)
         assertEquals(WeekType.EVEN, c3.weekType)
         assertNotNull(c3.id)
+    }
+
+    @Test
+    fun testDeepSeekRoutingAndDualVisionModel() {
+        val deepSeekOnly = AiConfig(
+            providerName = "DeepSeek",
+            baseUrl = "https://api.deepseek.com/v1",
+            apiKey = "sk-test-deepseek",
+            model = "deepseek-chat",
+            visionEnabled = false
+        )
+        assertTrue(deepSeekOnly.isPrimaryTextOnlyDeepSeek())
+
+        val textEndpoint = AiAssistantEngine.resolveEndpoint(deepSeekOnly, hasImage = false)
+        assertEquals("deepseek-chat", textEndpoint.model)
+        assertTrue(textEndpoint.useDeepSeekJsonMode)
+
+        var threwFriendlyError = false
+        try {
+            AiAssistantEngine.resolveEndpoint(deepSeekOnly, hasImage = true)
+        } catch (e: IllegalStateException) {
+            threwFriendlyError = e.message?.contains("DeepSeek") == true
+        }
+        assertTrue(threwFriendlyError)
+
+        val dualModel = deepSeekOnly.copy(
+            visionEnabled = true,
+            visionBaseUrl = "https://open.bigmodel.cn/api/paas/v4",
+            visionApiKey = "zhipu-key",
+            visionModel = "glm-4v-flash"
+        )
+        val imageEndpoint = AiAssistantEngine.resolveEndpoint(dualModel, hasImage = true)
+        assertEquals("glm-4v-flash", imageEndpoint.model)
+        assertEquals("zhipu-key", imageEndpoint.apiKey)
+        assertFalse(imageEndpoint.useDeepSeekJsonMode)
     }
 }

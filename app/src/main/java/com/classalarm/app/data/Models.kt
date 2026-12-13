@@ -56,11 +56,22 @@ data class SectionTime(
 
 @Serializable
 data class AiConfig(
-    val providerName: String = "智谱 GLM-4V-Flash",
-    val baseUrl: String = "https://open.bigmodel.cn/api/paas/v4",
+    val providerName: String = "DeepSeek（推荐文字指令）",
+    val baseUrl: String = "https://api.deepseek.com/v1",
     val apiKey: String = "",
-    val model: String = "glm-4v-flash"
-)
+    val model: String = "deepseek-chat",
+    // Optional dedicated vision model (used automatically when user attaches a screenshot)
+    val visionEnabled: Boolean = false,
+    val visionBaseUrl: String = "https://open.bigmodel.cn/api/paas/v4",
+    val visionApiKey: String = "",
+    val visionModel: String = "glm-4v-flash"
+) {
+    fun isPrimaryTextOnlyDeepSeek(): Boolean {
+        val u = baseUrl.lowercase()
+        val m = model.lowercase()
+        return u.contains("deepseek.com") || m.startsWith("deepseek-chat") || m.startsWith("deepseek-reasoner")
+    }
+}
 
 @Serializable
 data class AppSettings(
@@ -85,38 +96,51 @@ data class AiProviderPreset(
     val name: String,
     val baseUrl: String,
     val model: String,
+    val supportsVision: Boolean,
     val hint: String
 )
 
 val AI_PROVIDER_PRESETS = listOf(
     AiProviderPreset(
-        name = "智谱 GLM-4V-Flash（免费）",
+        name = "DeepSeek（文字指令）",
+        baseUrl = "https://api.deepseek.com/v1",
+        model = "deepseek-chat",
+        supportsVision = false,
+        hint = "DeepSeek 官方接口：响应快、极便宜、中文指令精准（发截图可配合下方独立识图接口）"
+    ),
+    AiProviderPreset(
+        name = "智谱 GLM-4V-Flash（免费识图）",
         baseUrl = "https://open.bigmodel.cn/api/paas/v4",
         model = "glm-4v-flash",
+        supportsVision = true,
         hint = "智谱开放平台免费视觉模型，支持文字指令和课表/通知截图"
     ),
     AiProviderPreset(
-        name = "通义千问 Qwen-VL",
+        name = "通义千问 Qwen-VL（文字+识图）",
         baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1",
         model = "qwen-vl-max",
+        supportsVision = true,
         hint = "阿里云百炼 OpenAI 兼容接口，中文表格与日程指令极准"
     ),
     AiProviderPreset(
-        name = "硅基流动 Qwen2.5-VL",
+        name = "硅基流动 Qwen2.5-VL（文字+识图）",
         baseUrl = "https://api.siliconflow.cn/v1",
         model = "Qwen/Qwen2.5-VL-72B-Instruct",
+        supportsVision = true,
         hint = "SiliconFlow OpenAI 兼容接口"
     ),
     AiProviderPreset(
         name = "Gemini (OpenAI 兼容)",
         baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
         model = "gemini-2.5-flash",
+        supportsVision = true,
         hint = "Google AI Studio API Key，视觉和指令都很强"
     ),
     AiProviderPreset(
         name = "自定义 OpenAI 兼容接口",
         baseUrl = "https://api.openai.com/v1",
         model = "gpt-4o-mini",
+        supportsVision = true,
         hint = "支持任意 OpenAI Chat Completions 视觉/对话模型"
     )
 )

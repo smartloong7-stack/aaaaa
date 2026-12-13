@@ -52,6 +52,13 @@ data class AiActionPlan(
             eventTitlesToRemove.isNotEmpty()
 }
 
+data class EffectiveModelEndpoint(
+    val baseUrl: String,
+    val apiKey: String,
+    val model: String,
+    val useDeepSeekJsonMode: Boolean
+)
+
 object AiAssistantEngine {
 
     private val client = OkHttpClient.Builder()
@@ -61,6 +68,73 @@ object AiAssistantEngine {
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    fun resolveEndpoint(config: AiConfig, hasImage: Boolean): EffectiveModelEndpoint {
+        if (hasImage) {
+            if (config.visionEnabled && config.visionApiKey.isNotBlank()) {
+                require(config.visionBaseUrl.isNotBlank()) { "请填写独立识图接口的 Base URL" }
+                require(config.visionModel.isNotBlank()) { "请填写独立识图模型名称（如 glm-4v-flash）" }
+                return EffectiveModelEndpoint(
+                    baseUrl = config.visionBaseUrl.trim(),
+                    apiKey = config.visionApiKey.trim(),
+                    model = config.visionModel.trim(),
+                    useDeepSeekJsonMode = false
+                )
+            }
+            if (config.isPrimaryTextOnlyDeepSeek()) {
+                error(
+                    "DeepSeek 官方 API 目前仅支持纯文字指令，暂不支持直接发送图片。\n" +
+                        "解决办法：\n" +
+                        "① 用 vivo 长按识屏提取截图中的文字，直接粘贴发给 DeepSeek；\n" +
+                        "② 或点上方「配置 AI」开启「独立识图接口」（例如填入免费的智谱 GLM-4V-Flash Key），即可实现打字走 DeepSeek、发截图自动走识图模型！"
+                )
+            }
+        }
+
+        require(config.apiKey.isNotBlank()) { "请先配置 AI API Key（在上方点「配置 AI」或去「设置」页填入）" }
+        require(config.baseUrl.isNotBlank()) { "请填写 AI 接口 Base URL" }
+        require(config.model.isNotBlank()) { "请填写模型名称（如 deepseek-chat / glm-4v-flash）" }
+
+        val isDeepSeekChat = !hasImage && config.model.trim().equals("deepseek-chat", ignoreCase = true)
+        return EffectiveModelEndpoint(
+            baseUrl = config.baseUrl.trim(),
+            apiKey = config.apiKey.trim(),
+            model = config.model.trim(),
+            useDeepSeekJsonMode = isDeepSeekChat
+        )
+    }
+
+    suspend fun testConnection(config: AiConfig): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val target = resolveEndpoint(config, hasImage = false)
+            val payload = buildJsonObject {
+                put("model", JsonPrimitive(target.model))
+                put("max_tokens", JsonPrimitive(16))
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", JsonPrimitive("user"))
+                        put("content", JsonPrimitive("请只回复 OK"))
+                    })
+                })
+            }.toString()
+
+            val request = Request.Builder()
+                .url(buildEndpoint(target.baseUrl))
+                .addHeader("Authorization", "Bearer ${target.apiKey}")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val bodyStr = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error(formatHttpError(response.code, bodyStr))
+                }
+                val reply = extractAssistantContent(bodyStr).trim()
+                "连接成功！模型 ${target.model} 响应正常（返回：${reply.take(30)}）"
+            }
+        }
+    }
 
     private fun buildSystemPrompt(currentData: AppData, today: LocalDate): String {
         val semesterStart = ScheduleEngine.parseLocalDate(currentData.settings.semesterStartDate, today)
@@ -129,7 +203,7 @@ object AiAssistantEngine {
             }
             
             【字段规则】
-            1. 如果用户上传的是完整课表截图并要求导入课表，请把 "replaceAllCourses" 设为 true（若用户说“追加/新增”则设为 false），提取全部课程放入 coursesToAdd。
+            1. 如果用户上传的是完整课表截图或粘贴整份课表文本并要求导入课表，请把 "replaceAllCourses" 设为 true（若用户说“追加/新增”则设为 false），提取全部课程放入 coursesToAdd。
             2. 课程字段：dayOfWeek 为 1..7（1=周一..7=周日）；startSection/endSection 为节次整数；startWeek/endWeek 默认 1..16；weekType 仅允许 "ALL"、"ODD"（单周）、"EVEN"（双周）。
             3. 日程字段：type 仅允许 "EXAM"（考试）、"HOMEWORK"（作业/报告/实验提交）、"OTHER"（其他）；dueDate 必须根据今天日期 $today 精确换算为 "YYYY-MM-DD" 格式；dueTime 为 "HH:mm"（未指定时间可为空字符串 ""）；remindDaysBefore 为提前提醒天数整数（未指定时考试默认 7，作业默认 3，其他默认 2）。
             4. 如果用户要求修改某门已有课程，请把旧课程名放入 courseNamesToRemove，并把修改后的完整课程放入 coursesToAdd。
@@ -145,10 +219,8 @@ object AiAssistantEngine {
         config: AiConfig
     ): Result<AiActionPlan> = withContext(Dispatchers.IO) {
         runCatching {
-            require(config.apiKey.isNotBlank()) { "请先配置 AI API Key（在上方点「配置 AI」或去「设置」页填入）" }
-            require(config.baseUrl.isNotBlank()) { "请填写 AI 接口 Base URL" }
-            require(config.model.isNotBlank()) { "请填写模型名称（如 glm-4v-flash / qwen-vl-max）" }
             require(instruction.isNotBlank() || imageUri != null) { "请输入指令或选择一张图片" }
+            val target = resolveEndpoint(config, hasImage = imageUri != null)
 
             val today = LocalDate.now()
             val systemPrompt = buildSystemPrompt(currentData, today)
@@ -175,8 +247,13 @@ object AiAssistantEngine {
             }
 
             val payload = buildJsonObject {
-                put("model", JsonPrimitive(config.model.trim()))
+                put("model", JsonPrimitive(target.model))
                 put("temperature", JsonPrimitive(0.15))
+                if (target.useDeepSeekJsonMode) {
+                    put("response_format", buildJsonObject {
+                        put("type", JsonPrimitive("json_object"))
+                    })
+                }
                 put("messages", buildJsonArray {
                     add(buildJsonObject {
                         put("role", JsonPrimitive("system"))
@@ -189,10 +266,10 @@ object AiAssistantEngine {
                 })
             }.toString()
 
-            val endpoint = buildEndpoint(config.baseUrl)
+            val endpoint = buildEndpoint(target.baseUrl)
             val request = Request.Builder()
                 .url(endpoint)
-                .addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
+                .addHeader("Authorization", "Bearer ${target.apiKey}")
                 .addHeader("Content-Type", "application/json")
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
@@ -200,12 +277,23 @@ object AiAssistantEngine {
             client.newCall(request).execute().use { response ->
                 val bodyStr = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    error("AI 接口请求失败 (HTTP ${response.code}): ${bodyStr.take(300)}")
+                    error(formatHttpError(response.code, bodyStr))
                 }
                 val assistantText = extractAssistantContent(bodyStr)
                 parseAiActionPlan(assistantText, today)
             }
         }
+    }
+
+    private fun formatHttpError(code: Int, bodyStr: String): String {
+        val hint = when (code) {
+            401 -> "API Key 无效或未填对，请检查是否有多余空格"
+            402 -> "账号余额不足，请前往平台控制台检查余额"
+            404 -> "接口地址（Base URL）或模型名称不正确"
+            429 -> "请求过于频繁或额度触发限流，请稍后再试"
+            else -> "请求失败"
+        }
+        return "$hint (HTTP $code): ${bodyStr.take(240)}"
     }
 
     fun parseAiActionPlan(rawContent: String, fallbackDate: LocalDate = LocalDate.now()): AiActionPlan {
@@ -215,7 +303,6 @@ object AiAssistantEngine {
         val element = runCatching { json.parseToJsonElement(cleaned) }.getOrNull()
             ?: return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
 
-        // Fallback if model returned a bare array of courses
         if (element is JsonArray) {
             val courses = parseCourseList(element)
             return AiActionPlan(
@@ -236,7 +323,7 @@ object AiAssistantEngine {
         val coursesToAdd = coursesArray?.let { parseCourseList(it) } ?: emptyList()
 
         val removeCourses = (obj["courseNamesToRemove"] as? JsonArray)
-            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            ?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull?.trim() }.getOrNull() }
             ?.filter { it.isNotEmpty() }
             ?: emptyList()
 
@@ -244,7 +331,7 @@ object AiAssistantEngine {
         val eventsToAdd = eventsArray?.let { parseEventList(it, fallbackDate) } ?: emptyList()
 
         val removeEvents = (obj["eventTitlesToRemove"] as? JsonArray)
-            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            ?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull?.trim() }.getOrNull() }
             ?.filter { it.isNotEmpty() }
             ?: emptyList()
 

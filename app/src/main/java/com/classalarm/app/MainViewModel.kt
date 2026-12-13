@@ -27,6 +27,7 @@ data class AiChatItem(
 
 data class AssistantUiState(
     val isBusy: Boolean = false,
+    val isTestingConnection: Boolean = false,
     val history: List<AiChatItem> = emptyList(),
     val pendingPlan: AiActionPlan? = null,
     val errorMessage: String? = null,
@@ -96,6 +97,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshExternalSurfaces() = repository.refreshExternalSurfaces()
 
     fun exportAllJson(): String = repository.exportJson()
+
+    fun testAiConnection() {
+        val aiConfig = appData.value.settings.aiConfig
+        viewModelScope.launch {
+            _assistantState.value = _assistantState.value.copy(
+                isTestingConnection = true,
+                errorMessage = null,
+                statusMessage = "正在测试 ${aiConfig.model} 接口连通性..."
+            )
+            val result = AiAssistantEngine.testConnection(aiConfig)
+            result.fold(
+                onSuccess = { msg ->
+                    _assistantState.value = _assistantState.value.copy(
+                        isTestingConnection = false,
+                        statusMessage = msg
+                    )
+                },
+                onFailure = { err ->
+                    _assistantState.value = _assistantState.value.copy(
+                        isTestingConnection = false,
+                        errorMessage = err.message ?: "测试连接失败"
+                    )
+                }
+            )
+        }
+    }
 
     // Unified AI Assistant: natural language instruction + optional screenshot
     fun sendAiInstruction(instruction: String, imageUri: Uri?) {
