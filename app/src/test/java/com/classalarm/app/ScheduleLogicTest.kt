@@ -247,4 +247,23 @@ class ScheduleLogicTest {
         assertEquals("zhipu-key", imageEndpoint.apiKey)
         assertFalse(imageEndpoint.useDeepSeekJsonMode)
     }
+
+    @Test
+    fun testTruncatedJsonCourseSalvage() {
+        val truncatedRaw = """
+            ```json
+            {
+              "reply": "识别中...",
+              "coursesToAdd": [
+                {"name": "大学物理II（下）", "dayOfWeek": 1, "startSection": 7, "endSection": 8, "startWeek": 3, "endWeek": 9, "weekType": "ALL", "location": "教西D-203"},
+                {"name": "信号与系统I", "dayOfWeek": 1, "startSection": 9, "endSection": 10, "startWeek": 2, "endWeek": 9, "weekType": "ALL", "location": "教西C1-201"},
+                {"name": "人工智能导论", "dayOfWeek": 1, "startSec
+        """.trimIndent()
+
+        val plan = AiAssistantEngine.parseAiActionPlan(truncatedRaw, LocalDate.of(2026, 12, 14))
+        assertTrue(plan.hasAnyActions())
+        assertEquals(2, plan.coursesToAdd.size)
+        assertEquals("大学物理II（下）", plan.coursesToAdd[0].name)
+        assertEquals("信号与系统I", plan.coursesToAdd[1].name)
+    }
 }

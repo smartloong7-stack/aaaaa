@@ -168,7 +168,8 @@ fun defaultSectionTimes(): List<SectionTime> = listOf(
     SectionTime(9, "19:00", "19:45"),
     SectionTime(10, "19:55", "20:40"),
     SectionTime(11, "20:50", "21:35"),
-    SectionTime(12, "21:45", "22:30")
+    SectionTime(12, "21:45", "22:30"),
+    SectionTime(13, "22:35", "23:20")
 )
 
 fun dayOfWeekLabel(dayOfWeek: Int): String = when (dayOfWeek) {

@@ -204,10 +204,14 @@ object AiAssistantEngine {
             
             【字段规则】
             1. 如果用户上传的是完整课表截图或粘贴整份课表文本并要求导入课表，请把 "replaceAllCourses" 设为 true（若用户说“追加/新增”则设为 false），提取全部课程放入 coursesToAdd。
-            2. 课程字段：dayOfWeek 为 1..7（1=周一..7=周日）；startSection/endSection 为节次整数；startWeek/endWeek 默认 1..16；weekType 仅允许 "ALL"、"ODD"（单周）、"EVEN"（双周）。
-            3. 日程字段：type 仅允许 "EXAM"（考试）、"HOMEWORK"（作业/报告/实验提交）、"OTHER"（其他）；dueDate 必须根据今天日期 $today 精确换算为 "YYYY-MM-DD" 格式；dueTime 为 "HH:mm"（未指定时间可为空字符串 ""）；remindDaysBefore 为提前提醒天数整数（未指定时考试默认 7，作业默认 3，其他默认 2）。
-            4. 如果用户要求修改某门已有课程，请把旧课程名放入 courseNamesToRemove，并把修改后的完整课程放入 coursesToAdd。
-            5. 如果用户只是闲聊或查询（例如问“我明天有什么课”），把所有操作数组留空，在 "reply" 里直接回答即可。
+            2. 课程字段：dayOfWeek 为 1..7（1=周一..7=周日）；startSection/endSection 为节次整数（支持 1..16 节）；startWeek/endWeek 默认 1..16；weekType 仅允许 "ALL"、"ODD"（单周）、"EVEN"（双周）。
+            3. 复杂高校教务课表特别处理：
+               - 若截屏被裁掉了顶部“周一~周日”表头，请按表格从左到右的课程列依次推断为周一(1)、周二(2)、周三(3)、周四(4)、周五(5)、周六(6)、周日(7)，并在 reply 中提醒用户核对星期列；
+               - 若单门课包含不连续多段周次（如 "(2~4,6~9周)" 或 "(3~9周)" 与 "(10~15周)"），请拆分为多条独立的课程记录；
+               - 若单格内有大量冗余教师名单（如实验/实训课列了十几个老师），teacher 字段留空 "" 或只保留第1位即可，避免占用输出长度导致 JSON 截断！
+            4. 日程字段：type 仅允许 "EXAM"（考试）、"HOMEWORK"（作业/报告/实验提交）、"OTHER"（其他）；dueDate 必须根据今天日期 $today 精确换算为 "YYYY-MM-DD" 格式；dueTime 为 "HH:mm"（未指定时间可为空字符串 ""）；remindDaysBefore 为提前提醒天数整数（未指定时考试默认 7，作业默认 3，其他默认 2）。
+            5. 如果用户要求修改某门已有课程，请把旧课程名放入 courseNamesToRemove，并把修改后的完整课程放入 coursesToAdd。
+            6. 如果用户只是闲聊或查询（例如问“我明天有什么课”），把所有操作数组留空，在 "reply" 里直接回答即可。
         """.trimIndent()
     }
 
@@ -248,7 +252,8 @@ object AiAssistantEngine {
 
             val payload = buildJsonObject {
                 put("model", JsonPrimitive(target.model))
-                put("temperature", JsonPrimitive(0.15))
+                put("temperature", JsonPrimitive(0.1))
+                put("max_tokens", JsonPrimitive(4096))
                 if (target.useDeepSeekJsonMode) {
                     put("response_format", buildJsonObject {
                         put("type", JsonPrimitive("json_object"))
@@ -298,10 +303,21 @@ object AiAssistantEngine {
 
     fun parseAiActionPlan(rawContent: String, fallbackDate: LocalDate = LocalDate.now()): AiActionPlan {
         val cleaned = TextScheduleParser.extractJsonBlock(rawContent)
-            ?: return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
+        val element = cleaned?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
 
-        val element = runCatching { json.parseToJsonElement(cleaned) }.getOrNull()
-            ?: return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
+        // If full JSON failed (e.g. truncated by model token limit on dense timetables), salvage complete course/event objects!
+        if (element == null) {
+            val salvagedCourses = salvageTruncatedCourses(rawContent)
+            if (salvagedCourses.isNotEmpty()) {
+                return AiActionPlan(
+                    reply = "模型输出较长被部分截断，已自动抢救解析出 ${salvagedCourses.size} 门课程，请核对后保存（建议分半张课表截图识别更完整）。",
+                    replaceAllCourses = false,
+                    coursesToAdd = salvagedCourses,
+                    rawResponse = rawContent
+                )
+            }
+            return AiActionPlan(reply = rawContent.trim(), rawResponse = rawContent)
+        }
 
         if (element is JsonArray) {
             val courses = parseCourseList(element)
@@ -356,6 +372,15 @@ object AiAssistantEngine {
             eventTitlesToRemove = removeEvents,
             rawResponse = rawContent
         )
+    }
+
+    private fun salvageTruncatedCourses(raw: String): List<Course> {
+        val objRegex = Regex("""\{[^{}]*"name"\s*:\s*"[^"]+"[^{}]*\}""")
+        val matchedObjects = objRegex.findAll(raw).mapNotNull { m ->
+            runCatching { json.parseToJsonElement(m.value).jsonObject }.getOrNull()
+        }.toList()
+        if (matchedObjects.isEmpty()) return emptyList()
+        return parseCourseList(JsonArray(matchedObjects))
     }
 
     private fun parseCourseList(array: JsonArray): List<Course> {
@@ -450,7 +475,7 @@ object AiAssistantEngine {
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
             ?: error("无法读取所选图片")
 
-        val maxDim = 1600
+        val maxDim = 2200
         var sampleSize = 1
         while (boundsOpts.outWidth / sampleSize > maxDim * 2 || boundsOpts.outHeight / sampleSize > maxDim * 2) {
             sampleSize *= 2
@@ -463,7 +488,7 @@ object AiAssistantEngine {
 
         val scaledBitmap = scaleDownIfNeeded(rawBitmap, maxDim)
         val out = ByteArrayOutputStream()
-        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
         if (scaledBitmap !== rawBitmap) scaledBitmap.recycle()
         rawBitmap.recycle()
 
