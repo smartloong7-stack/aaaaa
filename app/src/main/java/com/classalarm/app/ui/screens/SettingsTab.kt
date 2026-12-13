@@ -2,6 +2,7 @@ package com.classalarm.app.ui.screens
 
 import android.Manifest
 import android.app.DatePickerDialog
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,11 +56,18 @@ import java.time.LocalDate
 @Composable
 fun SettingsTab(
     appData: AppData,
+    isTestingAi: Boolean,
+    aiStatusMessage: String?,
+    aiErrorMessage: String?,
     onUpdateSemesterStart: (String) -> Unit,
     onUpdateTotalWeeks: (Int) -> Unit,
     onUpdateLockScreenCard: (Boolean) -> Unit,
     onUpdateSilentAlarmMode: (Boolean) -> Unit,
     onUpdateAiConfig: (AiConfig) -> Unit,
+    onTestAiConnection: () -> Unit,
+    onPickBackgroundImage: (Uri) -> Unit,
+    onClearBackgroundImage: () -> Unit,
+    onUpdateBackgroundOverlayAlpha: (Float) -> Unit,
     onUpdateSectionTime: (Int, String, String) -> Unit,
     onResetSectionTimes: () -> Unit,
     onRefreshSurfaces: () -> Unit,
@@ -68,6 +78,15 @@ fun SettingsTab(
     var editingSection by remember { mutableStateOf<SectionTime?>(null) }
     var totalWeeksInput by remember(appData.settings.totalWeeks) {
         mutableStateOf(appData.settings.totalWeeks.toString())
+    }
+
+    val bgPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onPickBackgroundImage(uri)
+            Toast.makeText(context, "已设置自定义课表背景图", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val notificationPermLauncher = rememberLauncherForActivityResult(
@@ -86,7 +105,137 @@ fun SettingsTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Desktop Widget & Lock Screen Card (vivo / OriginOS Guide)
+        // Version banner so user can verify installed build immediately
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "课表闹钟 · vivo OriginOS 7 专版",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "v1.4.0",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // 0. Schedule Background Customization Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "自定义课表背景",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val hasPhoto = appData.settings.scheduleBgImagePath.isNotBlank()
+                    Text(
+                        text = if (hasPhoto) "当前已启用相册自定义背景图（也可在「课表」页右上角「换背景」切换渐变主题）"
+                        else "从相册选择照片作为课表页背景，或在「课表」页右上角点「换背景」切换渐变色",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = { bgPicker.launch("image/*") }
+                        ) {
+                            Text(if (hasPhoto) "更换相册背景图" else "从相册选择背景图")
+                        }
+                        if (hasPhoto) {
+                            OutlinedButton(
+                                onClick = {
+                                    onClearBackgroundImage()
+                                    Toast.makeText(context, "已恢复默认课表背景", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Text("清除背景")
+                            }
+                        }
+                    }
+                    if (hasPhoto) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("背景柔和遮罩", style = MaterialTheme.typography.labelMedium)
+                            Text("${(appData.settings.scheduleBgOverlayAlpha * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Slider(
+                            value = appData.settings.scheduleBgOverlayAlpha.coerceIn(0.05f, 0.85f),
+                            onValueChange = onUpdateBackgroundOverlayAlpha,
+                            valueRange = 0.05f..0.85f
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. DeepSeek / AI API Configuration Card (moved near top for easy access!)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "DeepSeek / AI 接口自主接入",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    AiConfigQuickEditor(
+                        config = appData.settings.aiConfig,
+                        showApiKey = showApiKey,
+                        onToggleShowApiKey = { showApiKey = !showApiKey },
+                        onUpdate = onUpdateAiConfig,
+                        isTesting = isTestingAi,
+                        onTestConnection = onTestAiConnection
+                    )
+                    if (aiErrorMessage != null) {
+                        Text(
+                            text = aiErrorMessage,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else if (aiStatusMessage != null) {
+                        Text(
+                            text = aiStatusMessage,
+                            color = MaterialTheme.colorScheme.secondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Desktop Widget & Lock Screen Card (vivo / OriginOS Guide)
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -340,31 +489,6 @@ fun SettingsTab(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // 5. AI Vision API Settings
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "AI 助手接口配置（指令 + 识图）",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    AiConfigQuickEditor(
-                        config = appData.settings.aiConfig,
-                        showApiKey = showApiKey,
-                        onToggleShowApiKey = { showApiKey = !showApiKey },
-                        onUpdate = onUpdateAiConfig
-                    )
                 }
             }
         }

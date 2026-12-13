@@ -154,7 +154,7 @@ fun AiAssistantTab(
                             )
                         }
                         TextButton(onClick = { showAiSettings = !showAiSettings }) {
-                            Text(if (showAiSettings) "收起配置" else "配置 AI")
+                            Text(if (showAiSettings) "收起配置" else "接入 DeepSeek / AI")
                         }
                     }
 

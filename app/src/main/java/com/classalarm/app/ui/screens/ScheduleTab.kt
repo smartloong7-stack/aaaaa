@@ -36,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -257,18 +258,26 @@ fun ScheduleTab(
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             if (selectedDate != today) {
                                 TextButton(onClick = { selectedDate = today }) {
                                     Text("回今天")
                                 }
                             }
-                            IconButton(onClick = { showBgDialog = true }) {
+                            FilledTonalButton(
+                                onClick = { showBgDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
                                 Icon(
                                     Icons.Default.Palette,
-                                    contentDescription = "自定义课表背景",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("换背景", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
