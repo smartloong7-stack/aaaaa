@@ -35,16 +35,16 @@ import java.time.LocalDate
 @Composable
 fun EventEditDialog(
     initialEvent: ReminderEvent?,
+    defaultDueDate: String = LocalDate.now().plusDays(3).toString(),
     onDismiss: () -> Unit,
     onSave: (ReminderEvent) -> Unit,
     onDelete: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val defaultDate = remember { LocalDate.now().plusDays(3).toString() }
 
     var title by remember { mutableStateOf(initialEvent?.title.orEmpty()) }
     var type by remember { mutableStateOf(initialEvent?.type ?: EventType.HOMEWORK) }
-    var dueDate by remember { mutableStateOf(initialEvent?.dueDate ?: defaultDate) }
+    var dueDate by remember { mutableStateOf(initialEvent?.dueDate ?: defaultDueDate) }
     var dueTime by remember { mutableStateOf(initialEvent?.dueTime.orEmpty()) }
     var remindDays by remember { mutableStateOf((initialEvent?.remindDaysBefore ?: 3).toString()) }
     var location by remember { mutableStateOf(initialEvent?.location.orEmpty()) }

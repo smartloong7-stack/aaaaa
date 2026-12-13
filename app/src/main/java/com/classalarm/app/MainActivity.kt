@@ -104,7 +104,7 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                     Text(
                         text = when (selectedTab) {
                             0 -> "课表闹钟"
-                            1 -> "我的课表"
+                            1 -> "当日课表与日程"
                             2 -> "考试与作业日程"
                             3 -> "AI 智能助手"
                             else -> "偏好设置"
@@ -146,7 +146,10 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                 1 -> ScheduleTab(
                     appData = appData,
                     onUpsertCourse = viewModel::upsertCourse,
-                    onDeleteCourse = viewModel::deleteCourse
+                    onDeleteCourse = viewModel::deleteCourse,
+                    onUpsertEvent = viewModel::upsertEvent,
+                    onToggleEventCompleted = viewModel::toggleEventCompleted,
+                    onDeleteEvent = viewModel::deleteEvent
                 )
                 2 -> EventsTab(
                     appData = appData,
