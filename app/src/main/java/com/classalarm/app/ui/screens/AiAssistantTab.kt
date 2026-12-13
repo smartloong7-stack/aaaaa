@@ -748,14 +748,14 @@ fun AiConfigQuickEditor(
                     OutlinedTextField(
                         value = config.visionBaseUrl,
                         onValueChange = { onUpdate(config.copy(visionBaseUrl = it)) },
-                        label = { Text("识图 Base URL（默认智谱免费接口）") },
+                        label = { Text("识图 Base URL（如 https://api.deepseek.com/v1）") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = config.visionModel,
                         onValueChange = { onUpdate(config.copy(visionModel = it)) },
-                        label = { Text("识图模型（如 glm-4v-flash / qwen-vl-max）") },
+                        label = { Text("识图模型（如 deepseek-flash / qwen-vl-max）") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

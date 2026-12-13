@@ -56,20 +56,19 @@ data class SectionTime(
 
 @Serializable
 data class AiConfig(
-    val providerName: String = "DeepSeek（推荐文字指令）",
+    val providerName: String = "DeepSeek 多模态（文字+识图）",
     val baseUrl: String = "https://api.deepseek.com/v1",
     val apiKey: String = "",
-    val model: String = "deepseek-chat",
+    val model: String = "deepseek-flash",
     // Optional dedicated vision model (used automatically when user attaches a screenshot)
     val visionEnabled: Boolean = false,
-    val visionBaseUrl: String = "https://open.bigmodel.cn/api/paas/v4",
+    val visionBaseUrl: String = "https://api.deepseek.com/v1",
     val visionApiKey: String = "",
-    val visionModel: String = "glm-4v-flash"
+    val visionModel: String = "deepseek-flash"
 ) {
     fun isPrimaryTextOnlyDeepSeek(): Boolean {
-        val u = baseUrl.lowercase()
-        val m = model.lowercase()
-        return u.contains("deepseek.com") || m.startsWith("deepseek-chat") || m.startsWith("deepseek-reasoner")
+        val m = model.trim().lowercase()
+        return m == "deepseek-chat" || m == "deepseek-reasoner" || m == "deepseek-v4-pro"
     }
 }
 
@@ -107,11 +106,18 @@ data class AiProviderPreset(
 
 val AI_PROVIDER_PRESETS = listOf(
     AiProviderPreset(
-        name = "DeepSeek（文字指令）",
+        name = "DeepSeek 多模态（文字+识图）",
+        baseUrl = "https://api.deepseek.com/v1",
+        model = "deepseek-flash",
+        supportsVision = true,
+        hint = "推荐！同一个 DeepSeek API Key 同时支持课表/通知截图识别和自然语言指令"
+    ),
+    AiProviderPreset(
+        name = "DeepSeek 纯文字（deepseek-chat）",
         baseUrl = "https://api.deepseek.com/v1",
         model = "deepseek-chat",
         supportsVision = false,
-        hint = "DeepSeek 官方接口：响应快、极便宜、中文指令精准（发截图可配合下方独立识图接口）"
+        hint = "DeepSeek 纯文字对话模型（仅文字指令；如需识图请切换为上面的 deepseek-flash）"
     ),
     AiProviderPreset(
         name = "智谱 GLM-4V-Flash（免费识图）",

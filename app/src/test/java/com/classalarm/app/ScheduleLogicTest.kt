@@ -238,14 +238,26 @@ class ScheduleLogicTest {
 
         val dualModel = deepSeekOnly.copy(
             visionEnabled = true,
-            visionBaseUrl = "https://open.bigmodel.cn/api/paas/v4",
-            visionApiKey = "zhipu-key",
-            visionModel = "glm-4v-flash"
+            visionBaseUrl = "https://api.deepseek.com/v1",
+            visionApiKey = "sk-test-deepseek",
+            visionModel = "deepseek-flash"
         )
         val imageEndpoint = AiAssistantEngine.resolveEndpoint(dualModel, hasImage = true)
-        assertEquals("glm-4v-flash", imageEndpoint.model)
-        assertEquals("zhipu-key", imageEndpoint.apiKey)
+        assertEquals("deepseek-flash", imageEndpoint.model)
+        assertEquals("sk-test-deepseek", imageEndpoint.apiKey)
         assertFalse(imageEndpoint.useDeepSeekJsonMode)
+
+        // Native multimodal deepseek-flash as primary model works for BOTH text & images directly!
+        val deepSeekFlashPrimary = AiConfig(
+            providerName = "DeepSeek 多模态",
+            baseUrl = "https://api.deepseek.com/v1",
+            apiKey = "sk-test-deepseek",
+            model = "deepseek-flash",
+            visionEnabled = false
+        )
+        assertFalse(deepSeekFlashPrimary.isPrimaryTextOnlyDeepSeek())
+        val flashImageEndpoint = AiAssistantEngine.resolveEndpoint(deepSeekFlashPrimary, hasImage = true)
+        assertEquals("deepseek-flash", flashImageEndpoint.model)
     }
 
     @Test

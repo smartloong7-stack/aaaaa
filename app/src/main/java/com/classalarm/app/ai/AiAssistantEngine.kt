@@ -83,10 +83,8 @@ object AiAssistantEngine {
             }
             if (config.isPrimaryTextOnlyDeepSeek()) {
                 error(
-                    "DeepSeek 官方 API 目前仅支持纯文字指令，暂不支持直接发送图片。\n" +
-                        "解决办法：\n" +
-                        "① 用 vivo 长按识屏提取截图中的文字，直接粘贴发给 DeepSeek；\n" +
-                        "② 或点上方「配置 AI」开启「独立识图接口」（例如填入免费的智谱 GLM-4V-Flash Key），即可实现打字走 DeepSeek、发截图自动走识图模型！"
+                    "当前选中的模型（${config.model}）是纯文字模型，暂不支持直接看图。\n" +
+                        "最简解决办法：点上方「配置 AI」，将预设切换为「DeepSeek 多模态（deepseek-flash）」——使用同一个 DeepSeek API Key 即可直接识图！"
                 )
             }
         }
@@ -243,6 +241,7 @@ object AiAssistantEngine {
                         put("type", JsonPrimitive("image_url"))
                         put("image_url", buildJsonObject {
                             put("url", JsonPrimitive("data:image/jpeg;base64,$base64Image"))
+                            put("detail", JsonPrimitive("high"))
                         })
                     })
                 }
