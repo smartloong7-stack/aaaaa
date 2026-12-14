@@ -82,7 +82,10 @@ data class AppSettings(
     val scheduleBgPresetId: String = "default",
     val scheduleBgOverlayAlpha: Float = 0.35f,
     val scheduleBgRevision: Long = 0L,
-    val quickVoiceAutoCommit: Boolean = true
+    val quickVoiceAutoCommit: Boolean = true,
+    val dailyQuoteEnabled: Boolean = true,
+    val dailyQuoteText: String = "",
+    val dailyQuoteDate: String = ""
 )
 
 @Serializable

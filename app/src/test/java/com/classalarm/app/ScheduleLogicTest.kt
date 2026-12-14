@@ -289,4 +289,18 @@ class ScheduleLogicTest {
         assertEquals("大学物理II（下）", plan.coursesToAdd[0].name)
         assertEquals("信号与系统I", plan.coursesToAdd[1].name)
     }
+
+    @Test
+    fun testDailyQuoteCleaningAndFallback() {
+        assertEquals(
+            "慢慢来，每一步都在靠近目标。",
+            AiAssistantEngine.cleanQuoteText("「慢慢来，每一步都在靠近目标。」\n—— AI")
+        )
+        assertEquals(
+            "专注当下，自有回响。",
+            AiAssistantEngine.cleanQuoteText("1. \"专注当下，自有回响。\"")
+        )
+        val fb = AiAssistantEngine.fallbackQuoteForDate(LocalDate.of(2026, 12, 14))
+        assertTrue(fb.isNotBlank())
+    }
 }

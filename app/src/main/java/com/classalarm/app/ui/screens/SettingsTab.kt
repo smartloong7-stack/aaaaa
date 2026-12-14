@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.classalarm.app.ai.AiAssistantEngine
 import com.classalarm.app.alarm.SystemAlarmWriter
 import com.classalarm.app.data.AiConfig
 import com.classalarm.app.data.AppData
@@ -63,6 +64,7 @@ import java.time.LocalDate
 fun SettingsTab(
     appData: AppData,
     isTestingAi: Boolean,
+    isRefreshingQuote: Boolean,
     aiStatusMessage: String?,
     aiErrorMessage: String?,
     onUpdateSemesterStart: (String) -> Unit,
@@ -70,6 +72,8 @@ fun SettingsTab(
     onUpdateLockScreenCard: (Boolean) -> Unit,
     onUpdateSilentAlarmMode: (Boolean) -> Unit,
     onUpdateQuickVoiceAutoCommit: (Boolean) -> Unit,
+    onUpdateDailyQuoteEnabled: (Boolean) -> Unit,
+    onRegenerateDailyQuote: () -> Unit,
     onUpdateAiConfig: (AiConfig) -> Unit,
     onTestAiConnection: () -> Unit,
     onPickBackgroundImage: (Uri) -> Unit,
@@ -132,7 +136,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "v1.7.1",
+                        text = "v1.8.0",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -386,6 +390,64 @@ fun SettingsTab(
                                 }
                             }
                         )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "桌面卡片显示每日 AI 励志名言",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "由内置 AI 结合当天课表与日程每天零点自动换一句（无网时自动用精选句兜底）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = appData.settings.dailyQuoteEnabled,
+                            onCheckedChange = onUpdateDailyQuoteEnabled
+                        )
+                    }
+
+                    if (appData.settings.dailyQuoteEnabled) {
+                        val todayStr = LocalDate.now().toString()
+                        val displayQuote = if (appData.settings.dailyQuoteDate == todayStr && appData.settings.dailyQuoteText.isNotBlank()) {
+                            appData.settings.dailyQuoteText
+                        } else {
+                            AiAssistantEngine.fallbackQuoteForDate(LocalDate.now())
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "✨ 今日名言：$displayQuote",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                FilledTonalButton(
+                                    enabled = !isRefreshingQuote,
+                                    onClick = onRegenerateDailyQuote
+                                ) {
+                                    Text(if (isRefreshingQuote) "AI 正在撰写新名言..." else "立即让 AI 换一句")
+                                }
+                            }
+                        }
                     }
 
                     HorizontalDivider()

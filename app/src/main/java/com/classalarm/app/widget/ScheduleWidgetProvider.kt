@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.classalarm.app.MainActivity
 import com.classalarm.app.R
+import com.classalarm.app.ai.AiAssistantEngine
 import com.classalarm.app.data.ScheduleRepository
 import com.classalarm.app.data.dayOfWeekLabel
 import com.classalarm.app.domain.ScheduleEngine
@@ -143,6 +144,23 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 }
             } else {
                 views.setViewVisibility(R.id.widget_event_banner, View.GONE)
+            }
+
+            // Daily AI Inspirational Quote
+            if (data.settings.dailyQuoteEnabled) {
+                val todayStr = today.toString()
+                val quote = if (data.settings.dailyQuoteDate == todayStr && data.settings.dailyQuoteText.isNotBlank()) {
+                    data.settings.dailyQuoteText
+                } else if (data.settings.dailyQuoteText.isNotBlank() && data.settings.aiConfig.apiKey.isNotBlank()) {
+                    // Show last AI quote briefly while today's new quote refreshes in background, or fallback
+                    AiAssistantEngine.fallbackQuoteForDate(today)
+                } else {
+                    AiAssistantEngine.fallbackQuoteForDate(today)
+                }
+                views.setViewVisibility(R.id.widget_daily_quote, View.VISIBLE)
+                views.setTextViewText(R.id.widget_daily_quote, "✨ $quote")
+            } else {
+                views.setViewVisibility(R.id.widget_daily_quote, View.GONE)
             }
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.classalarm.app.ai.AiActionPlan
 import com.classalarm.app.ai.AiAssistantEngine
+import com.classalarm.app.ai.DailyQuoteManager
 import com.classalarm.app.data.AiConfig
 import com.classalarm.app.data.AppData
 import com.classalarm.app.data.BackgroundImageStore
@@ -29,6 +30,7 @@ data class AiChatItem(
 data class AssistantUiState(
     val isBusy: Boolean = false,
     val isTestingConnection: Boolean = false,
+    val isRefreshingQuote: Boolean = false,
     val history: List<AiChatItem> = emptyList(),
     val pendingPlan: AiActionPlan? = null,
     val errorMessage: String? = null,
@@ -80,6 +82,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateQuickVoiceAutoCommit(enabled: Boolean) {
         repository.updateSettings { it.copy(quickVoiceAutoCommit = enabled) }
+    }
+
+    fun updateDailyQuoteEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(dailyQuoteEnabled = enabled) }
+        if (enabled) {
+            val app = getApplication<ClassAlarmApp>()
+            viewModelScope.launch {
+                DailyQuoteManager.ensureTodayQuote(app, forceRegenerate = false)
+            }
+        }
+    }
+
+    fun regenerateDailyQuote() {
+        val app = getApplication<ClassAlarmApp>()
+        viewModelScope.launch {
+            _assistantState.value = _assistantState.value.copy(
+                isRefreshingQuote = true,
+                errorMessage = null,
+                statusMessage = "正在让 AI 生成今日励志名言..."
+            )
+            val result = DailyQuoteManager.ensureTodayQuote(app, forceRegenerate = true)
+            result.fold(
+                onSuccess = { quote ->
+                    _assistantState.value = _assistantState.value.copy(
+                        isRefreshingQuote = false,
+                        statusMessage = "今日名言已更新：$quote"
+                    )
+                },
+                onFailure = { err ->
+                    _assistantState.value = _assistantState.value.copy(
+                        isRefreshingQuote = false,
+                        errorMessage = err.message ?: "生成名言失败"
+                    )
+                }
+            )
+        }
     }
 
     fun updateAiConfig(config: AiConfig) {

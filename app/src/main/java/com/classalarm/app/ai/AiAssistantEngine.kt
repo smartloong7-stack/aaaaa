@@ -125,6 +125,108 @@ object AiAssistantEngine {
         }
     }
 
+    private val FALLBACK_QUOTES = listOf(
+        "种一棵树最好的时间是十年前，其次是现在。",
+        "慢慢来，但别停下来，每一步都算数。",
+        "把今天的小事做好，未来自然会给你答案。",
+        "不必焦虑远方的山，先走稳脚下这一步。",
+        "自律不是束缚，而是把时间留给更值得的热爱。",
+        "星光不问赶路人，时光不负有心人。",
+        "今天多学懂一个知识点，明天的底气就多一分。",
+        "保持清醒，保持节奏，好消息正在路上。",
+        "专注当下这一小时，效率会给你最好的回报。",
+        "所有看似不起波澜的日复一日，终会让人看到坚持的意义。",
+        "先完成再完美，动起来就赢过一半的犹豫。",
+        "与其担心来不及，不如现在就开始第一行。"
+    )
+
+    fun fallbackQuoteForDate(date: LocalDate): String {
+        val idx = (date.dayOfYear % FALLBACK_QUOTES.size).coerceIn(0, FALLBACK_QUOTES.lastIndex)
+        return FALLBACK_QUOTES[idx]
+    }
+
+    fun cleanQuoteText(raw: String): String {
+        val singleLine = raw
+            .replace("\r", "\n")
+            .lines()
+            .map { it.trim() }
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+        return singleLine
+            .removePrefix("“").removeSuffix("”")
+            .removePrefix("「").removeSuffix("」")
+            .removePrefix("\"").removeSuffix("\"")
+            .removePrefix("『").removeSuffix("』")
+            .replace(Regex("^[-*•\\d.、\\s]+"), "")
+            .trim()
+            .take(48)
+    }
+
+    suspend fun generateDailyQuote(
+        data: AppData,
+        today: LocalDate = LocalDate.now()
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val target = resolveEndpoint(data.settings.aiConfig, hasImage = false)
+            val todaySummary = ScheduleEngine.getDaySummary(data, today)
+            val nextEvent = ScheduleEngine.getAllEventAlerts(data, today)
+                .firstOrNull { !it.event.isCompleted && it.daysRemaining >= 0L }
+
+            val contextDesc = buildString {
+                append("今天是 $today（${dayOfWeekLabel(today.dayOfWeek.value)}），共有 ${todaySummary.courses.size} 节课")
+                todaySummary.firstCourse?.let { append("，第一节是「${it.name}」") }
+                if (nextEvent != null) {
+                    append("；最近的${nextEvent.event.type.label}是「${nextEvent.event.title}」（${nextEvent.countdownTag()}）")
+                }
+                append("。")
+            }
+
+            val payload = buildJsonObject {
+                put("model", JsonPrimitive(target.model))
+                put("temperature", JsonPrimitive(0.85))
+                put("max_tokens", JsonPrimitive(512))
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put(
+                            "role",
+                            JsonPrimitive("system")
+                        )
+                        put(
+                            "content",
+                            JsonPrimitive(
+                                "你是一位克制、温暖、有文采的大学生学习陪伴助手。" +
+                                    "请根据今天的课表与日程背景，写一句简短精炼的中文励志短句或名言，适合显示在手机桌面小组件底部。" +
+                                    "要求：严格控制在 12 到 26 个汉字之间，只输出这一句话本身，不要加引号、不要加作者名、不要解释、不要换行。"
+                            )
+                        )
+                    })
+                    add(buildJsonObject {
+                        put("role", JsonPrimitive("user"))
+                        put("content", JsonPrimitive("${contextDesc}请为今天生成一句新的励志短句。"))
+                    })
+                })
+            }.toString()
+
+            val request = Request.Builder()
+                .url(buildEndpoint(target.baseUrl))
+                .addHeader("Authorization", "Bearer ${target.apiKey}")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val bodyStr = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error(formatHttpError(response.code, bodyStr))
+                }
+                val content = extractAssistantContent(bodyStr)
+                val cleaned = cleanQuoteText(content)
+                if (cleaned.isBlank()) error("AI 返回了空内容")
+                cleaned
+            }
+        }
+    }
+
     private fun buildSystemPrompt(currentData: AppData, today: LocalDate): String {
         val semesterStart = ScheduleEngine.parseLocalDate(currentData.settings.semesterStartDate, today)
         val currentWeek = ScheduleEngine.getWeekNumber(today, semesterStart)

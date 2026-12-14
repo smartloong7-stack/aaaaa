@@ -5,8 +5,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.classalarm.app.ClassAlarmApp
+import com.classalarm.app.ai.DailyQuoteManager
 import com.classalarm.app.data.ScheduleRepository
 import com.classalarm.app.widget.ScheduleWidgetProvider
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -17,6 +20,22 @@ class DailyRefreshReceiver : BroadcastReceiver() {
         ScheduleWidgetProvider.refreshAll(context)
         LockScreenCardManager.sync(context, data)
         scheduleNextMidnightRefresh(context)
+
+        // Generate a fresh AI inspirational quote once a day in background if enabled
+        val app = context.applicationContext as? ClassAlarmApp
+        if (app != null && data.settings.dailyQuoteEnabled &&
+            data.settings.dailyQuoteDate != LocalDate.now().toString() &&
+            data.settings.aiConfig.apiKey.isNotBlank()
+        ) {
+            val pendingResult = goAsync()
+            app.appScope.launch {
+                try {
+                    DailyQuoteManager.ensureTodayQuote(app, forceRegenerate = false)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
     }
 
     companion object {

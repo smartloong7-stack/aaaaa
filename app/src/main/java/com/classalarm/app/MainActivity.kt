@@ -181,6 +181,7 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                 4 -> SettingsTab(
                     appData = appData,
                     isTestingAi = assistantState.isTestingConnection,
+                    isRefreshingQuote = assistantState.isRefreshingQuote,
                     aiStatusMessage = assistantState.statusMessage,
                     aiErrorMessage = assistantState.errorMessage,
                     onUpdateSemesterStart = viewModel::updateSemesterStart,
@@ -188,6 +189,8 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                     onUpdateLockScreenCard = viewModel::updateLockScreenCardEnabled,
                     onUpdateSilentAlarmMode = viewModel::updateSilentAlarmMode,
                     onUpdateQuickVoiceAutoCommit = viewModel::updateQuickVoiceAutoCommit,
+                    onUpdateDailyQuoteEnabled = viewModel::updateDailyQuoteEnabled,
+                    onRegenerateDailyQuote = viewModel::regenerateDailyQuote,
                     onUpdateAiConfig = viewModel::updateAiConfig,
                     onTestAiConnection = viewModel::testAiConnection,
                     onPickBackgroundImage = viewModel::setScheduleBackgroundImage,
