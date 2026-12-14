@@ -95,7 +95,7 @@ object AiAssistantEngine {
             val target = resolveEndpoint(config, hasImage = false)
             val payload = buildJsonObject {
                 put("model", JsonPrimitive(target.model))
-                put("max_tokens", JsonPrimitive(16))
+                put("max_tokens", JsonPrimitive(256))
                 put("messages", buildJsonArray {
                     add(buildJsonObject {
                         put("role", JsonPrimitive("user"))
@@ -240,7 +240,7 @@ object AiAssistantEngine {
             val payload = buildJsonObject {
                 put("model", JsonPrimitive(target.model))
                 put("temperature", JsonPrimitive(0.1))
-                put("max_tokens", JsonPrimitive(4096))
+                put("max_tokens", JsonPrimitive(8192))
                 if (target.useDeepSeekJsonMode) {
                     put("response_format", buildJsonObject {
                         put("type", JsonPrimitive("json_object"))
