@@ -105,7 +105,7 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                         text = when (selectedTab) {
                             0 -> "课表闹钟"
                             1 -> "当日课表与日程"
-                            2 -> "考试与作业日程"
+                            2 -> "日程管理"
                             3 -> "AI 智能助手"
                             else -> "偏好设置"
                         },

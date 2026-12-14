@@ -63,7 +63,7 @@ fun EventsTab(
     val allAlerts = remember(appData, today) { ScheduleEngine.getAllEventAlerts(appData, today) }
     val activeWindowAlerts = remember(allAlerts) { allAlerts.filter { it.isInReminderWindow } }
 
-    // 0=全部未完成, 1=考试, 2=作业, 3=已完成
+    // 0=待办, 1=作业, 2=考试, 3=比赛, 4=日常, 5=已完成
     var filterMode by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<ReminderEvent?>(null) }
@@ -71,8 +71,10 @@ fun EventsTab(
     val visibleAlerts = remember(allAlerts, filterMode) {
         when (filterMode) {
             0 -> allAlerts.filterNot { it.event.isCompleted }
-            1 -> allAlerts.filter { !it.event.isCompleted && it.event.type == EventType.EXAM }
-            2 -> allAlerts.filter { !it.event.isCompleted && it.event.type == EventType.HOMEWORK }
+            1 -> allAlerts.filter { !it.event.isCompleted && it.event.type == EventType.HOMEWORK }
+            2 -> allAlerts.filter { !it.event.isCompleted && it.event.type == EventType.EXAM }
+            3 -> allAlerts.filter { !it.event.isCompleted && it.event.type == EventType.COMPETITION }
+            4 -> allAlerts.filter { !it.event.isCompleted && it.event.type == EventType.OTHER }
             else -> allAlerts.filter { it.event.isCompleted }
         }
     }
@@ -156,8 +158,10 @@ fun EventsTab(
                 ) {
                     val labels = listOf(
                         "待办 (${allAlerts.count { !it.event.isCompleted }})",
-                        "考试",
                         "作业",
+                        "考试",
+                        "比赛",
+                        "日常",
                         "已完成 (${allAlerts.count { it.event.isCompleted }})"
                     )
                     labels.forEachIndexed { idx, label ->
@@ -177,7 +181,7 @@ fun EventsTab(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Text(
-                            text = if (filterMode == 3) "暂无已完成的日程"
+                            text = if (filterMode == 5) "暂无已完成的日程"
                             else "暂无此类日程，点击右下角 + 手动添加，或让「AI助手」帮你快速录入。",
                             modifier = Modifier.padding(18.dp),
                             style = MaterialTheme.typography.bodyMedium,
@@ -276,18 +280,21 @@ private fun EventItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val (tagBg, tagFg) = when (event.type) {
+                        EventType.EXAM -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+                        EventType.HOMEWORK -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                        EventType.COMPETITION -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                        EventType.OTHER -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                    }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = if (event.type == EventType.EXAM) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        }
+                        color = tagBg
                     ) {
                         Text(
                             text = event.type.label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                            color = tagFg,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }

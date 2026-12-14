@@ -15,9 +15,10 @@ enum class WeekType(val label: String) {
 
 @Serializable
 enum class EventType(val label: String) {
-    EXAM("考试"),
     HOMEWORK("作业"),
-    OTHER("日程")
+    EXAM("考试"),
+    COMPETITION("比赛"),
+    OTHER("日常")
 }
 
 @Serializable

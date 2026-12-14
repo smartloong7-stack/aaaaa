@@ -62,7 +62,12 @@ fun EventEditDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("日程类型", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     EventType.entries.forEach { et ->
                         FilterChip(
                             selected = type == et,
@@ -72,6 +77,7 @@ fun EventEditDialog(
                                     remindDays = when (et) {
                                         EventType.EXAM -> "7"
                                         EventType.HOMEWORK -> "3"
+                                        EventType.COMPETITION -> "14"
                                         EventType.OTHER -> "2"
                                     }
                                 }
@@ -84,8 +90,26 @@ fun EventEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it; errorText = null },
-                    label = { Text(if (type == EventType.EXAM) "考试名称 *" else "作业/日程标题 *") },
-                    placeholder = { Text(if (type == EventType.EXAM) "如：高等数学期末考试" else "如：软件工程实验三提交") },
+                    label = {
+                        Text(
+                            when (type) {
+                                EventType.EXAM -> "考试名称 *"
+                                EventType.HOMEWORK -> "作业标题 *"
+                                EventType.COMPETITION -> "比赛名称 *"
+                                EventType.OTHER -> "日常事项标题 *"
+                            }
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            when (type) {
+                                EventType.EXAM -> "如：高等数学期末考试"
+                                EventType.HOMEWORK -> "如：软件工程实验三提交"
+                                EventType.COMPETITION -> "如：全国大学生数学建模竞赛"
+                                EventType.OTHER -> "如：社团例会 / 体检 / 团建"
+                            }
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -157,7 +181,16 @@ fun EventEditDialog(
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text(if (type == EventType.EXAM) "考场地点（选填）" else "提交平台/地点（选填，如学习通）") },
+                    label = {
+                        Text(
+                            when (type) {
+                                EventType.EXAM -> "考场地点（选填）"
+                                EventType.HOMEWORK -> "提交平台/地点（选填，如学习通）"
+                                EventType.COMPETITION -> "赛场/线上平台（选填）"
+                                EventType.OTHER -> "地点（选填）"
+                            }
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -160,6 +160,22 @@ class ScheduleLogicTest {
                   "dueTime": "09:00",
                   "remindDaysBefore": 7,
                   "location": "教A101"
+                },
+                {
+                  "title": "数学建模校赛",
+                  "type": "COMPETITION",
+                  "dueDate": "2026-12-30",
+                  "dueTime": "18:00",
+                  "remindDaysBefore": 14,
+                  "location": "线上"
+                },
+                {
+                  "title": "社团例会",
+                  "type": "OTHER",
+                  "dueDate": "2026-12-16",
+                  "dueTime": "19:30",
+                  "remindDaysBefore": 2,
+                  "location": "学生活动中心"
                 }
               ],
               "eventTitlesToRemove": []
@@ -174,11 +190,18 @@ class ScheduleLogicTest {
         assertEquals("数据结构", plan.coursesToAdd[0].name)
         assertEquals(WeekType.ODD, plan.coursesToAdd[0].weekType)
         assertEquals(listOf("旧数据结构"), plan.courseNamesToRemove)
-        assertEquals(2, plan.eventsToAdd.size)
+        assertEquals(4, plan.eventsToAdd.size)
         assertEquals(EventType.HOMEWORK, plan.eventsToAdd[0].type)
+        assertEquals("作业", plan.eventsToAdd[0].type.label)
         assertEquals(3, plan.eventsToAdd[0].remindDaysBefore)
         assertEquals(EventType.EXAM, plan.eventsToAdd[1].type)
+        assertEquals("考试", plan.eventsToAdd[1].type.label)
         assertEquals(7, plan.eventsToAdd[1].remindDaysBefore)
+        assertEquals(EventType.COMPETITION, plan.eventsToAdd[2].type)
+        assertEquals("比赛", plan.eventsToAdd[2].type.label)
+        assertEquals(14, plan.eventsToAdd[2].remindDaysBefore)
+        assertEquals(EventType.OTHER, plan.eventsToAdd[3].type)
+        assertEquals("日常", plan.eventsToAdd[3].type.label)
     }
 
     @Test
