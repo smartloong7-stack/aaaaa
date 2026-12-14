@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.classalarm.app.ClassAlarmApp
@@ -244,6 +245,7 @@ private fun QuickVoiceOverlaySheet(
     autoRunImmediately: Boolean,
     onClose: () -> Unit
 ) {
+    val activityContext = LocalContext.current
     val scope = rememberCoroutineScope()
     val appData = app.repository.data.value
 
@@ -262,7 +264,7 @@ private fun QuickVoiceOverlaySheet(
             pendingPlan = null
             val current = app.repository.data.value
             val result = AiAssistantEngine.execute(
-                context = app.applicationContext,
+                context = activityContext,
                 instruction = text,
                 imageUri = image,
                 currentData = current,

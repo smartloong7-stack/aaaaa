@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -53,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,12 +68,15 @@ import com.classalarm.app.data.AI_PROVIDER_PRESETS
 import com.classalarm.app.data.AiConfig
 import com.classalarm.app.data.AppData
 import com.classalarm.app.data.Course
+import com.classalarm.app.data.ImageDecodeHelper
 import com.classalarm.app.data.ReminderEvent
 import com.classalarm.app.data.WeekType
 import com.classalarm.app.data.dayOfWeekLabel
 import com.classalarm.app.domain.TextScheduleParser
 import com.classalarm.app.ui.components.CourseEditDialog
 import com.classalarm.app.ui.components.EventEditDialog
+import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun AiAssistantTab(
@@ -91,8 +96,10 @@ fun AiAssistantTab(
     onExportJson: () -> String
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var promptText by remember { mutableStateOf("") }
     var attachedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var isPreparingImage by remember { mutableStateOf(false) }
     var showApiKey by remember { mutableStateOf(false) }
     var showAiSettings by remember(appData.settings.aiConfig.apiKey) {
         mutableStateOf(appData.settings.aiConfig.apiKey.isBlank())
@@ -104,10 +111,27 @@ fun AiAssistantTab(
     var editingEvent by remember { mutableStateOf<ReminderEvent?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            attachedImageUri = uri
+            scope.launch {
+                isPreparingImage = true
+                val dest = File(context.cacheDir, "ai_picked_image.jpg")
+                val cached = ImageDecodeHelper.cacheUriToJpegFile(context, uri, dest)
+                isPreparingImage = false
+                cached.fold(
+                    onSuccess = { file ->
+                        attachedImageUri = Uri.fromFile(file)
+                    },
+                    onFailure = { err ->
+                        Toast.makeText(
+                            context,
+                            "读取相册图片失败：${err.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                )
+            }
         }
     }
 
@@ -243,17 +267,27 @@ fun AiAssistantTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            enabled = !state.isBusy,
-                            onClick = { imagePicker.launch("image/*") }
+                            enabled = !state.isBusy && !isPreparingImage,
+                            onClick = {
+                                imagePicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
                         ) {
                             Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (attachedImageUri == null) "选截图" else "换图片")
+                            Text(
+                                when {
+                                    isPreparingImage -> "读取中..."
+                                    attachedImageUri == null -> "选截图"
+                                    else -> "换图片"
+                                }
+                            )
                         }
 
                         Button(
                             modifier = Modifier.weight(1f),
-                            enabled = !state.isBusy,
+                            enabled = !state.isBusy && !isPreparingImage,
                             onClick = {
                                 if (appData.settings.aiConfig.apiKey.isBlank()) {
                                     showAiSettings = true

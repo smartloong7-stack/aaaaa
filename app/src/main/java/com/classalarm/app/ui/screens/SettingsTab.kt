@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,7 +88,7 @@ fun SettingsTab(
     }
 
     val bgPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             onPickBackgroundImage(uri)
@@ -131,7 +132,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "v1.6.3",
+                        text = "v1.6.4",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -264,7 +265,11 @@ fun SettingsTab(
                     ) {
                         Button(
                             modifier = Modifier.weight(1f),
-                            onClick = { bgPicker.launch("image/*") }
+                            onClick = {
+                                bgPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
                         ) {
                             Text(if (hasPhoto) "更换相册背景图" else "从相册选择背景图")
                         }

@@ -2,13 +2,13 @@ package com.classalarm.app.ai
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import com.classalarm.app.data.AiConfig
 import com.classalarm.app.data.AppData
 import com.classalarm.app.data.Course
 import com.classalarm.app.data.EventType
+import com.classalarm.app.data.ImageDecodeHelper
 import com.classalarm.app.data.ReminderEvent
 import com.classalarm.app.data.WeekType
 import com.classalarm.app.data.dayOfWeekLabel
@@ -456,39 +456,11 @@ object AiAssistantEngine {
         }
     }
 
-    private fun encodeUriToJpegBase64(context: Context, uri: Uri): String {
-        val resolver = context.contentResolver
-        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
-            ?: error("无法读取所选图片")
-
-        val maxDim = 2200
-        var sampleSize = 1
-        while (boundsOpts.outWidth / sampleSize > maxDim * 2 || boundsOpts.outHeight / sampleSize > maxDim * 2) {
-            sampleSize *= 2
-        }
-
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val rawBitmap = resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, decodeOpts)
-        } ?: error("图片解码失败")
-
-        val scaledBitmap = scaleDownIfNeeded(rawBitmap, maxDim)
+    private suspend fun encodeUriToJpegBase64(context: Context, uri: Uri): String {
+        val scaledBitmap = ImageDecodeHelper.decodeScaledBitmap(context, uri, maxDim = 2200).getOrThrow()
         val out = ByteArrayOutputStream()
         scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
-        if (scaledBitmap !== rawBitmap) scaledBitmap.recycle()
-        rawBitmap.recycle()
-
+        scaledBitmap.recycle()
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-    }
-
-    private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w <= maxDim && h <= maxDim) return bitmap
-        val ratio = maxDim.toFloat() / maxOf(w, h).toFloat()
-        val newW = (w * ratio).toInt().coerceAtLeast(1)
-        val newH = (h * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, newW, newH, true)
     }
 }

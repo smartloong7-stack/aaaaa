@@ -3,6 +3,7 @@ package com.classalarm.app.ui.screens
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -131,7 +132,7 @@ fun ScheduleTab(
     }
 
     val bgPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             onPickBackgroundImage(uri)
@@ -544,7 +545,11 @@ fun ScheduleTab(
             hasPhoto = hasCustomPhoto,
             selectedPresetId = appData.settings.scheduleBgPresetId,
             overlayAlpha = appData.settings.scheduleBgOverlayAlpha,
-            onPickPhoto = { bgPicker.launch("image/*") },
+            onPickPhoto = {
+                bgPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
             onClearPhoto = {
                 onClearBackgroundImage()
                 Toast.makeText(context, "已清除自定义背景图", Toast.LENGTH_SHORT).show()
