@@ -2,6 +2,9 @@ package com.classalarm.app.ai
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.util.Base64
 import com.classalarm.app.data.AiConfig
@@ -191,8 +194,11 @@ object AiAssistantEngine {
             【字段规则】
             1. 如果用户上传的是完整课表截图或粘贴整份课表文本并要求导入课表，请把 "replaceAllCourses" 设为 true（若用户说“追加/新增”则设为 false），提取全部课程放入 coursesToAdd。
             2. 课程字段：dayOfWeek 为 1..7（1=周一..7=周日）；startSection/endSection 为节次整数（支持 1..16 节）；startWeek/endWeek 默认 1..16；weekType 仅允许 "ALL"、"ODD"（单周）、"EVEN"（双周）。
-            3. 复杂高校教务课表特别处理：
-               - 若截屏被裁掉了顶部“周一~周日”表头，请按表格从左到右的课程列依次推断为周一(1)、周二(2)、周三(3)、周四(4)、周五(5)、周六(6)、周日(7)，并在 reply 中提醒用户核对星期列；
+            3. 复杂高校教务课表与精准星期列对齐（极其重要！）：
+               - 发给你的图片最顶部已自动附加了一条 0~100 的水平 X 坐标刻度尺，图中叠加了极浅的竖向参考线。
+               - 判定每门课属于星期几（dayOfWeek）时，**必须按 X 坐标对齐**：先读出表头「周一、周二、周三、周四、周五、周六、周日」各自对应的 X 坐标中心值，再读出每个课程色块中心对应的 X 坐标，取与色块中心 X 最接近的表头列作为 dayOfWeek！
+               - **严禁把最靠右的彩色课程块直接猜成周日(7)**：务必检查它紧挨在周五右侧还是隔着空白列、以及它的右侧是否还有一整列空白的「周日」！例如紧贴周五(5)右侧且正上方对准「周六」表头的一定是周六(6)，而不是周日(7)。
+               - 若截屏被裁掉了顶部“周一~周日”表头，再按表格从左到右的列依次推断为周一(1)~周日(7)，并在 reply 中提醒用户核对星期列；
                - 若单门课包含不连续多段周次（如 "(2~4,6~9周)" 或 "(3~9周)" 与 "(10~15周)"），请拆分为多条独立的课程记录；
                - 若单格内有大量冗余教师名单（如实验/实训课列了十几个老师），teacher 字段留空 "" 或只保留第1位即可，避免占用输出长度导致 JSON 截断！
             4. 日程字段：type 仅允许 "EXAM"（考试）、"HOMEWORK"（作业/报告/实验提交）、"OTHER"（其他）；dueDate 必须根据今天日期 $today 精确换算为 "YYYY-MM-DD" 格式；dueTime 为 "HH:mm"（未指定时间可为空字符串 ""）；remindDaysBefore 为提前提醒天数整数（未指定时考试默认 7，作业默认 3，其他默认 2）。
@@ -458,9 +464,56 @@ object AiAssistantEngine {
 
     private suspend fun encodeUriToJpegBase64(context: Context, uri: Uri): String {
         val scaledBitmap = ImageDecodeHelper.decodeScaledBitmap(context, uri, maxDim = 2200).getOrThrow()
+        val annotated = addAlignmentRulerOverlay(scaledBitmap)
         val out = ByteArrayOutputStream()
-        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
-        scaledBitmap.recycle()
+        annotated.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        if (annotated !== scaledBitmap) scaledBitmap.recycle()
+        annotated.recycle()
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    /**
+     * Adds a clean 0..100 horizontal X-coordinate ruler strip above the image
+     * and ultra-faint vertical guide lines every 10% so vision models accurately
+     * align borderless timetable columns (preventing Saturday vs Sunday mix-ups).
+     */
+    private fun addAlignmentRulerOverlay(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val rulerH = (minOf(w, h) * 0.048f).toInt().coerceIn(30, 56)
+        val result = Bitmap.createBitmap(w, h + rulerH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+
+        // White strip at top for X ruler
+        val bgPaint = Paint().apply { color = Color.WHITE }
+        canvas.drawRect(0f, 0f, w.toFloat(), rulerH.toFloat(), bgPaint)
+        canvas.drawBitmap(src, 0f, rulerH.toFloat(), null)
+
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(42, 30, 99, 233)
+            strokeWidth = (w / 550f).coerceIn(1.2f, 2.6f)
+        }
+        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(20, 65, 175)
+            strokeWidth = (w / 450f).coerceIn(1.5f, 3f)
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(20, 65, 175)
+            textSize = (rulerH * 0.54f).coerceIn(14f, 30f)
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+
+        // Baseline separating ruler from original image
+        canvas.drawLine(0f, rulerH.toFloat(), w.toFloat(), rulerH.toFloat(), tickPaint)
+
+        for (pct in 10..90 step 10) {
+            val x = w * pct / 100f
+            canvas.drawLine(x, rulerH.toFloat(), x, (h + rulerH).toFloat(), linePaint)
+            canvas.drawLine(x, rulerH * 0.72f, x, rulerH.toFloat(), tickPaint)
+            canvas.drawText(pct.toString(), x, rulerH * 0.64f, textPaint)
+        }
+
+        return result
     }
 }
