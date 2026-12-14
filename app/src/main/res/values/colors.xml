@@ -4,6 +4,7 @@
     <color name="widget_card_today">#E7F0FF</color>
     <color name="widget_card_tomorrow">#EEF4F0</color>
     <color name="widget_card_alert">#FFF3E0</color>
+    <color name="widget_card_upcoming">#ECEFF6</color>
     <color name="widget_title">#1B2430</color>
     <color name="widget_accent_today">#1E63E9</color>
     <color name="widget_accent_tomorrow">#168A59</color>

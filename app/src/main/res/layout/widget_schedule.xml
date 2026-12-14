@@ -69,7 +69,7 @@
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp">
+            android:paddingVertical="6dp">
 
             <TextView
                 android:id="@+id/widget_today_label"
@@ -86,7 +86,7 @@
                 android:layout_marginTop="1dp"
                 android:text="0 节课"
                 android:textColor="@color/widget_accent_today"
-                android:textSize="19sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -111,7 +111,7 @@
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp">
+            android:paddingVertical="6dp">
 
             <TextView
                 android:id="@+id/widget_tomorrow_label"
@@ -128,7 +128,7 @@
                 android:layout_marginTop="1dp"
                 android:text="0 节课"
                 android:textColor="@color/widget_accent_tomorrow"
-                android:textSize="19sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -144,40 +144,58 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- N-day Exam / Homework Countdown Reminder Banner -->
+    <!-- Event Countdown Banner: shows days left until nearest upcoming exam/homework/event -->
     <LinearLayout
         android:id="@+id/widget_event_banner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="7dp"
         android:background="@drawable/widget_card_alert"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingHorizontal="10dp"
-        android:paddingVertical="6dp"
+        android:paddingVertical="7dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/widget_event_primary"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="📌 临近日程提醒"
-            android:textColor="@color/widget_accent_alert"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_event_primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="📌 [考试] 高数期末 (12/25)"
+                android:textColor="@color/widget_title"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_event_secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/widget_subtitle"
+                android:textSize="10sp"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/widget_event_secondary"
-            android:layout_width="match_parent"
+            android:id="@+id/widget_event_days"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text=""
-            android:textColor="@color/widget_subtitle"
-            android:textSize="10sp"
-            android:visibility="gone" />
+            android:layout_marginStart="8dp"
+            android:text="还有 5 天"
+            android:textColor="@color/widget_accent_alert"
+            android:textSize="15sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
 </LinearLayout>

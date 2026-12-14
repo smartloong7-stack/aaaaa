@@ -104,13 +104,17 @@ object LockScreenCardManager {
         val tomorrow = today.plusDays(1)
         val todaySummary = ScheduleEngine.getDaySummary(data, today)
         val tomorrowSummary = ScheduleEngine.getDaySummary(data, tomorrow)
-        val activeAlerts = ScheduleEngine.getActiveReminderWindowEvents(data, today)
+        val allAlerts = ScheduleEngine.getAllEventAlerts(data, today)
+        val activeAlerts = allAlerts.filter { it.isInReminderWindow }
+        val nextUpcoming = allAlerts.firstOrNull { !it.event.isCompleted && it.daysRemaining >= 0L }
 
         val weekPrefix = if (todaySummary.inSemester) "第${todaySummary.weekNumber}周 · " else ""
         val title = if (activeAlerts.isNotEmpty()) {
             val top = activeAlerts.first()
             val more = if (activeAlerts.size > 1) " 等${activeAlerts.size}项" else ""
             "📌 ${top.countdownTag()} ${top.event.type.label}·${top.event.title}$more ｜ 今${todaySummary.courses.size}节 明${tomorrowSummary.courses.size}节"
+        } else if (nextUpcoming != null) {
+            "${weekPrefix}今${todaySummary.courses.size}节 明${tomorrowSummary.courses.size}节 ｜ 距${nextUpcoming.event.title}${nextUpcoming.countdownTag()}"
         } else {
             "${weekPrefix}今天 ${todaySummary.courses.size} 节课 ｜ 明天 ${tomorrowSummary.courses.size} 节课"
         }
@@ -137,6 +141,11 @@ object LockScreenCardManager {
                     "⏰ ${alert.countdownTag()} [${alert.event.type.label}] ${alert.event.title} (${ScheduleEngine.formatShortDate(alert.dueDate)}$timePart$locPart)"
                 )
             }
+        } else if (nextUpcoming != null) {
+            val timePart = if (nextUpcoming.event.dueTime.isNotBlank()) " ${nextUpcoming.event.dueTime}" else ""
+            expandedLines.add(
+                "📅 距离 [${nextUpcoming.event.type.label}] ${nextUpcoming.event.title} ${nextUpcoming.countdownTag()} (${ScheduleEngine.formatShortDate(nextUpcoming.dueDate)}$timePart)"
+            )
         }
         expandedLines.add(todayDetail)
         expandedLines.add(tomorrowDetail)
