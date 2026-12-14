@@ -293,14 +293,14 @@ class ScheduleLogicTest {
     @Test
     fun testDailyQuoteCleaningAndFallback() {
         assertEquals(
-            "慢慢来，每一步都在靠近目标。",
-            AiAssistantEngine.cleanQuoteText("「慢慢来，每一步都在靠近目标。」\n—— AI")
+            "苏轼：博观而约取，厚积而薄发。",
+            AiAssistantEngine.cleanQuoteText("1. 苏轼: “博观而约取，厚积而薄发。”\n——说明")
         )
         assertEquals(
-            "专注当下，自有回响。",
-            AiAssistantEngine.cleanQuoteText("1. \"专注当下，自有回响。\"")
+            "荀子：不积跬步，无以至千里。",
+            AiAssistantEngine.cleanQuoteText("「荀子：不积跬步，无以至千里。」")
         )
         val fb = AiAssistantEngine.fallbackQuoteForDate(LocalDate.of(2026, 12, 14))
-        assertTrue(fb.isNotBlank())
+        assertTrue(fb.contains("："))
     }
 }

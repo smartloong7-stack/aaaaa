@@ -136,7 +136,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "v1.8.0",
+                        text = "v1.8.1",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -401,12 +401,12 @@ fun SettingsTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "桌面卡片显示每日 AI 励志名言",
+                                text = "桌面卡片显示每日名人名言",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "由内置 AI 结合当天课表与日程每天零点自动换一句（无网时自动用精选句兜底）",
+                                text = "由内置 AI 每日挑选真实经典名人名言，按「作者：名言」格式展示，每天零点自动更换",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -444,7 +444,7 @@ fun SettingsTab(
                                     enabled = !isRefreshingQuote,
                                     onClick = onRegenerateDailyQuote
                                 ) {
-                                    Text(if (isRefreshingQuote) "AI 正在撰写新名言..." else "立即让 AI 换一句")
+                                    Text(if (isRefreshingQuote) "正在挑选新名言..." else "立即换一句名人名言")
                                 }
                             }
                         }

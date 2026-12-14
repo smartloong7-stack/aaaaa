@@ -207,7 +207,7 @@
         android:ellipsize="end"
         android:maxLines="2"
         android:paddingHorizontal="2dp"
-        android:text="✨ 慢慢来，但别停下来，每一步都算数。"
+        android:text="✨ 苏轼：博观而约取，厚积而薄发。"
         android:textColor="@color/widget_subtitle"
         android:textSize="11sp"
         android:visibility="gone" />

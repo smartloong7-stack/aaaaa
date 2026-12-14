@@ -126,18 +126,21 @@ object AiAssistantEngine {
     }
 
     private val FALLBACK_QUOTES = listOf(
-        "种一棵树最好的时间是十年前，其次是现在。",
-        "慢慢来，但别停下来，每一步都算数。",
-        "把今天的小事做好，未来自然会给你答案。",
-        "不必焦虑远方的山，先走稳脚下这一步。",
-        "自律不是束缚，而是把时间留给更值得的热爱。",
-        "星光不问赶路人，时光不负有心人。",
-        "今天多学懂一个知识点，明天的底气就多一分。",
-        "保持清醒，保持节奏，好消息正在路上。",
-        "专注当下这一小时，效率会给你最好的回报。",
-        "所有看似不起波澜的日复一日，终会让人看到坚持的意义。",
-        "先完成再完美，动起来就赢过一半的犹豫。",
-        "与其担心来不及，不如现在就开始第一行。"
+        "苏轼：博观而约取，厚积而薄发。",
+        "荀子：不积跬步，无以至千里。",
+        "华罗庚：勤能补拙是良训，一分辛苦一分才。",
+        "钱学森：不要失去信心，只要坚持不懈，就终会有成果的。",
+        "鲁迅：哪里有天才，我是把别人喝咖啡的工夫都用在工作上的。",
+        "诸葛亮：非淡泊无以明志，非宁静无以致远。",
+        "居里夫人：生活中没有什么可怕的东西，只有需要理解的东西。",
+        "爱因斯坦：想象力比知识更重要。",
+        "朱熹：少年易老学难成，一寸光阴不可轻。",
+        "曾国藩：既往不恋，当下不杂，未来不迎。",
+        "亚里士多德：优秀不是一种行为，而是一种习惯。",
+        "塞内加：并非因为事情困难我们才不敢做，而是因为我们不敢做，事情才困难。",
+        "达芬奇：勤劳一日，可得一夜安眠；勤劳一生，可得幸福长眠。",
+        "尼采：每一个不曾起舞的日子，都是对生命的辜负。",
+        "陶渊明：盛年不重来，一日难再晨。及时当勉励，岁月不待人。"
     )
 
     fun fallbackQuoteForDate(date: LocalDate): String {
@@ -152,14 +155,19 @@ object AiAssistantEngine {
             .map { it.trim() }
             .firstOrNull { it.isNotBlank() }
             .orEmpty()
-        return singleLine
+        val stripped = singleLine
+            .replace(Regex("^[-*•\\d.、\\s]+"), "")
             .removePrefix("“").removeSuffix("”")
             .removePrefix("「").removeSuffix("」")
             .removePrefix("\"").removeSuffix("\"")
             .removePrefix("『").removeSuffix("』")
-            .replace(Regex("^[-*•\\d.、\\s]+"), "")
             .trim()
-            .take(48)
+        // Normalize first ASCII colon between author and quote to Chinese colon "："
+        val normalized = stripped.replaceFirst(Regex("^([^：:]{1,16}):\\s*"), "$1：")
+            .replace("：“", "：").replace("：「", "：").replace("：\"", "：")
+            .removeSuffix("”").removeSuffix("」").removeSuffix("\"")
+            .trim()
+        return normalized.take(64)
     }
 
     suspend fun generateDailyQuote(
@@ -178,12 +186,14 @@ object AiAssistantEngine {
                 if (nextEvent != null) {
                     append("；最近的${nextEvent.event.type.label}是「${nextEvent.event.title}」（${nextEvent.countdownTag()}）")
                 }
-                append("。")
+                if (data.settings.dailyQuoteText.isNotBlank()) {
+                    append("。上一句已展示过「${data.settings.dailyQuoteText}」，本次请换一位不同的名人，不要重复。")
+                }
             }
 
             val payload = buildJsonObject {
                 put("model", JsonPrimitive(target.model))
-                put("temperature", JsonPrimitive(0.85))
+                put("temperature", JsonPrimitive(0.9))
                 put("max_tokens", JsonPrimitive(512))
                 put("messages", buildJsonArray {
                     add(buildJsonObject {
@@ -194,15 +204,18 @@ object AiAssistantEngine {
                         put(
                             "content",
                             JsonPrimitive(
-                                "你是一位克制、温暖、有文采的大学生学习陪伴助手。" +
-                                    "请根据今天的课表与日程背景，写一句简短精炼的中文励志短句或名言，适合显示在手机桌面小组件底部。" +
-                                    "要求：严格控制在 12 到 26 个汉字之间，只输出这一句话本身，不要加引号、不要加作者名、不要解释、不要换行。"
+                                "你是一位博学的文献检索助手。请从真实存在的古今中外科学家、文学家、思想家、哲学家的经典名人名言中检索并挑选一句励志、求学或自律名言。" +
+                                    "严格要求：\n" +
+                                    "1. 必须是真实经典名人名言，严禁自行编造或张冠李戴！\n" +
+                                    "2. 必须严格按照「作者：名言内容」的格式输出（例如：苏轼：博观而约取，厚积而薄发。）。\n" +
+                                    "3. 总字数控制在 15~38 字以内，适合手机桌面小组件展示。\n" +
+                                    "4. 只输出这一行结果，不要加引号、序号、出处说明或任何多余文字。"
                             )
                         )
                     })
                     add(buildJsonObject {
                         put("role", JsonPrimitive("user"))
-                        put("content", JsonPrimitive("${contextDesc}请为今天生成一句新的励志短句。"))
+                        put("content", JsonPrimitive("${contextDesc}\n请挑选一句贴合今天学习节奏的真实名人名言，按「作者：名言」格式输出。"))
                     })
                 })
             }.toString()
