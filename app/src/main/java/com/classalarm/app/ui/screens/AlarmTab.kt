@@ -65,6 +65,7 @@ import java.time.format.DateTimeFormatter
 fun AlarmTab(
     appData: AppData,
     onAutoAlarmToggle: (Boolean) -> Unit,
+    onMorningOnlyToggle: (Boolean) -> Unit,
     onLeadMinutesChange: (Int) -> Unit,
     onAlarmWritten: (String) -> Unit,
     onGoToAi: () -> Unit,
@@ -295,6 +296,31 @@ fun AlarmTab(
                         )
                     }
 
+                    // Morning-only wake-up alarm condition switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "仅上午有课或上午日程时设闹钟",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "12:00 前有早课，或有明确设为上午时间的考试/比赛/日程时自动响铃；仅下午有课自动跳过",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = appData.settings.morningOnlyAlarm,
+                            onCheckedChange = onMorningOnlyToggle
+                        )
+                    }
+
                     // Lead time quick adjuster (changes immediately re-schedule system alarm!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -376,13 +402,13 @@ fun AlarmTab(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "$dayRel（${plan.date.format(dateFormatter)} ${dayOfWeekLabel(plan.dayOfWeek)}）· ${plan.firstCourse.name}",
+                                        text = "$dayRel（${plan.date.format(dateFormatter)} ${dayOfWeekLabel(plan.dayOfWeek)}）· [${plan.sourceTag}] ${plan.title}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = "第一节 ${ScheduleEngine.formatTime(plan.classStartTime)} 上课" +
-                                            if (plan.firstCourse.location.isNotBlank()) " · ${plan.firstCourse.location}" else "",
+                                        text = "${ScheduleEngine.formatTime(plan.classStartTime)} 开始" +
+                                            if (plan.location.isNotBlank()) " · ${plan.location}" else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -449,7 +475,11 @@ fun AlarmTab(
                         }
                     } else {
                         Text(
-                            text = "未来 30 天内暂无需要早起的课程安排。",
+                            text = if (appData.settings.morningOnlyAlarm) {
+                                "未来 30 天内暂无上午（12:00 前）课程，已自动跳过闹钟。"
+                            } else {
+                                "未来 30 天内暂无需要早起的课程安排。"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -709,8 +739,8 @@ private fun WeekAlarmPlanRow(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "早课 ${ScheduleEngine.formatTime(plan.classStartTime)} · ${plan.firstCourse.name}" +
-                        if (plan.firstCourse.location.isNotBlank()) " · ${plan.firstCourse.location}" else "",
+                    text = "[${plan.sourceTag}] ${ScheduleEngine.formatTime(plan.classStartTime)} · ${plan.title}" +
+                        if (plan.location.isNotBlank()) " · ${plan.location}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

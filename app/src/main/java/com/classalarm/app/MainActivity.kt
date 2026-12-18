@@ -139,6 +139,7 @@ private fun ClassAlarmRootScreen(viewModel: MainViewModel) {
                 0 -> AlarmTab(
                     appData = appData,
                     onAutoAlarmToggle = viewModel::updateAutoAlarmEnabled,
+                    onMorningOnlyToggle = viewModel::updateMorningOnlyAlarm,
                     onLeadMinutesChange = viewModel::updateLeadMinutes,
                     onAlarmWritten = viewModel::markAlarmWritten,
                     onGoToAi = { selectedTab = 3 },

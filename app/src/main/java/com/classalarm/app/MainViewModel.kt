@@ -69,6 +69,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.updateSettings { it.copy(autoAlarmEnabled = enabled) }
     }
 
+    fun updateMorningOnlyAlarm(enabled: Boolean) {
+        repository.updateSettings { it.copy(morningOnlyAlarm = enabled) }
+    }
+
     fun updateSemesterStart(isoDate: String) {
         repository.updateSettings { it.copy(semesterStartDate = isoDate) }
     }
@@ -333,7 +337,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val nextAuto = ScheduleEngine.findNextAutoAlarm(repository.data.value)
         val alarmHint = if (nextAuto != null) {
-            "；已自动设好下次早起闹钟：${ScheduleEngine.formatShortDate(nextAuto.plan.date)} ${ScheduleEngine.formatTime(nextAuto.plan.alarmTime)}（${nextAuto.plan.firstCourse.name}）"
+            "；已自动设好下次早起闹钟：${ScheduleEngine.formatShortDate(nextAuto.plan.date)} ${ScheduleEngine.formatTime(nextAuto.plan.alarmTime)}（[${nextAuto.plan.sourceTag}] ${nextAuto.plan.title}）"
         } else {
             ""
         }

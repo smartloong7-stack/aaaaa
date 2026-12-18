@@ -25,11 +25,15 @@ data class DaySummary(
 )
 
 data class AlarmPlan(
-    val key: String, // e.g. "2026-12-14_07:15"
+    val key: String, // e.g. "2026-12-14_07:45"
     val date: LocalDate,
     val weekNumber: Int,
     val dayOfWeek: Int, // 1..7
-    val firstCourse: Course,
+    val title: String,
+    val location: String,
+    val sourceTag: String, // e.g. "早课" or "考试" / "比赛" / "作业" / "日常"
+    val firstCourse: Course? = null,
+    val event: ReminderEvent? = null,
     val classStartTime: LocalTime,
     val alarmTime: LocalTime,
     val label: String,
@@ -155,7 +159,9 @@ object ScheduleEngine {
         val courses = if (inSemester) getCoursesForDate(data, date) else emptyList()
         val first = courses.firstOrNull()
         val firstStart = first?.let { getSectionStartTime(data.settings.sectionTimes, it.startSection) }
-        val wakeUp = firstStart?.let { computeWakeUpTime(it, data.settings.leadMinutes) }
+        val qualifiesForAlarm = firstStart != null &&
+            (!data.settings.morningOnlyAlarm || firstStart.isBefore(LocalTime.NOON))
+        val wakeUp = if (qualifiesForAlarm) computeWakeUpTime(firstStart!!, data.settings.leadMinutes) else null
         return DaySummary(
             date = date,
             weekNumber = week,
@@ -169,23 +175,76 @@ object ScheduleEngine {
 
     fun buildAlarmPlanForDate(data: AppData, date: LocalDate): AlarmPlan? {
         val summary = getDaySummary(data, date)
-        val first = summary.firstCourse ?: return null
-        val classStart = summary.firstClassStartTime ?: return null
-        val alarmTime = summary.suggestedAlarmTime ?: return null
-        val key = "${date}_${formatTime(alarmTime)}"
         val dayName = dayOfWeekLabel(date.dayOfWeek.value)
-        val label = "${dayName}早课 · ${first.name} (${formatTime(classStart)})"
-        return AlarmPlan(
-            key = key,
-            date = date,
-            weekNumber = summary.weekNumber,
-            dayOfWeek = date.dayOfWeek.value,
-            firstCourse = first,
-            classStartTime = classStart,
-            alarmTime = alarmTime,
-            label = label,
-            isWritten = key in data.settings.writtenAlarmKeys
-        )
+
+        // Candidate 1: Earliest course on this date (must be < 12:00 if morningOnlyAlarm is on)
+        val courseCandidate: Pair<LocalTime, Course>? = summary.firstCourse?.let { course ->
+            val start = summary.firstClassStartTime ?: return@let null
+            if (data.settings.morningOnlyAlarm && !start.isBefore(LocalTime.NOON)) null
+            else start to course
+        }
+
+        // Candidate 2: Earliest incomplete ReminderEvent on this date with an EXPLICIT morning time (< 12:00)
+        val dateIso = date.toString()
+        val eventCandidate: Pair<LocalTime, ReminderEvent>? = data.events
+            .asSequence()
+            .filter { !it.isCompleted && it.dueDate == dateIso && it.dueTime.isNotBlank() }
+            .mapNotNull { ev ->
+                val t = parseLocalTime(ev.dueTime) ?: return@mapNotNull null
+                if (t.isBefore(LocalTime.NOON)) t to ev else null
+            }
+            .minByOrNull { it.first }
+
+        // Choose whichever qualifying morning obligation is earlier!
+        val pickEvent = when {
+            courseCandidate == null && eventCandidate == null -> return null
+            courseCandidate == null -> true
+            eventCandidate == null -> false
+            else -> eventCandidate.first.isBefore(courseCandidate.first)
+        }
+
+        return if (pickEvent) {
+            val (evTime, ev) = eventCandidate!!
+            val alarmTime = computeWakeUpTime(evTime, data.settings.leadMinutes)
+            val key = "${date}_${formatTime(alarmTime)}_ev_${ev.id}"
+            val tag = ev.type.label
+            val label = "${dayName}${tag} · ${ev.title} (${formatTime(evTime)})"
+            AlarmPlan(
+                key = key,
+                date = date,
+                weekNumber = summary.weekNumber,
+                dayOfWeek = date.dayOfWeek.value,
+                title = ev.title,
+                location = ev.location,
+                sourceTag = tag,
+                firstCourse = null,
+                event = ev,
+                classStartTime = evTime,
+                alarmTime = alarmTime,
+                label = label,
+                isWritten = key in data.settings.writtenAlarmKeys
+            )
+        } else {
+            val (classStart, course) = courseCandidate!!
+            val alarmTime = computeWakeUpTime(classStart, data.settings.leadMinutes)
+            val key = "${date}_${formatTime(alarmTime)}"
+            val label = "${dayName}早课 · ${course.name} (${formatTime(classStart)})"
+            AlarmPlan(
+                key = key,
+                date = date,
+                weekNumber = summary.weekNumber,
+                dayOfWeek = date.dayOfWeek.value,
+                title = course.name,
+                location = course.location,
+                sourceTag = "早课",
+                firstCourse = course,
+                event = null,
+                classStartTime = classStart,
+                alarmTime = alarmTime,
+                label = label,
+                isWritten = key in data.settings.writtenAlarmKeys
+            )
+        }
     }
 
     fun buildWeekAlarmPlans(data: AppData, weekNumber: Int): List<AlarmPlan> {
@@ -209,7 +268,8 @@ object ScheduleEngine {
         now: LocalDateTime = LocalDateTime.now(),
         lookAheadDays: Int = 30
     ): NextAutoAlarm? {
-        if (!data.settings.autoAlarmEnabled || data.courses.isEmpty()) return null
+        if (!data.settings.autoAlarmEnabled) return null
+        if (data.courses.isEmpty() && data.events.none { !it.isCompleted && it.dueTime.isNotBlank() }) return null
         val today = now.toLocalDate()
         for (offset in 0..lookAheadDays) {
             val candidateDate = today.plusDays(offset.toLong())

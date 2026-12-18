@@ -306,17 +306,19 @@ class ScheduleLogicTest {
     }
 
     @Test
-    fun testFindNextAutoAlarmSkipsEmptyDaysAndRespectsToggle() {
+    fun testFindNextAutoAlarmSkipsEmptyAndAfternoonOnlyDays() {
         val semesterStart = LocalDate.of(2026, 9, 7) // Monday, Week 1
         val data = AppData(
             courses = listOf(
-                Course(name = "高等数学", dayOfWeek = 1, startSection = 1, endSection = 2, startWeek = 1, endWeek = 16),
-                Course(name = "大学英语", dayOfWeek = 3, startSection = 3, endSection = 4, startWeek = 1, endWeek = 16)
+                Course(name = "高等数学", dayOfWeek = 1, startSection = 1, endSection = 2, startWeek = 1, endWeek = 16), // 08:30 (morning)
+                Course(name = "模电实验", dayOfWeek = 2, startSection = 7, endSection = 8, startWeek = 1, endWeek = 16), // 14:00 (afternoon only!)
+                Course(name = "大学英语", dayOfWeek = 3, startSection = 3, endSection = 4, startWeek = 1, endWeek = 16)  // 10:30 (morning)
             ),
             settings = AppSettings(
                 semesterStartDate = semesterStart.toString(),
                 leadMinutes = 45,
-                autoAlarmEnabled = true
+                autoAlarmEnabled = true,
+                morningOnlyAlarm = true
             )
         )
 
@@ -324,13 +326,45 @@ class ScheduleLogicTest {
         val beforeMon = ScheduleEngine.findNextAutoAlarm(data, LocalDateTime.of(2026, 9, 7, 7, 0))
         assertNotNull(beforeMon)
         assertEquals(LocalDateTime.of(2026, 9, 7, 7, 45), beforeMon?.triggerDateTime)
-        assertEquals("高等数学", beforeMon?.plan?.firstCourse?.name)
+        assertEquals("高等数学", beforeMon?.plan?.title)
 
-        // Monday 08:00 (after Monday alarm; Tuesday has NO class) -> skips Tuesday, picks Wednesday 09:45 (10:30 - 45m)
+        // Tuesday only has afternoon 14:00 class -> morningOnlyAlarm=true skips Tuesday and picks Wednesday 09:45!
+        assertNull(ScheduleEngine.buildAlarmPlanForDate(data, LocalDate.of(2026, 9, 8)))
         val afterMon = ScheduleEngine.findNextAutoAlarm(data, LocalDateTime.of(2026, 9, 7, 8, 0))
         assertNotNull(afterMon)
         assertEquals(LocalDateTime.of(2026, 9, 9, 9, 45), afterMon?.triggerDateTime)
-        assertEquals("大学英语", afterMon?.plan?.firstCourse?.name)
+        assertEquals("大学英语", afterMon?.plan?.title)
+
+        // Add an explicit morning exam on Tuesday 09:00 AND an evening homework 23:59 on Thursday ->
+        // Tuesday now qualifies for 08:15 wake-up alarm! Thursday evening homework does NOT trigger wake-up alarm!
+        val withMorningEvent = data.copy(
+            events = listOf(
+                ReminderEvent(
+                    title = "高数期中考试",
+                    type = EventType.EXAM,
+                    dueDate = "2026-09-08",
+                    dueTime = "09:00"
+                ),
+                ReminderEvent(
+                    title = "晚间交作业",
+                    type = EventType.HOMEWORK,
+                    dueDate = "2026-09-10",
+                    dueTime = "23:59"
+                )
+            )
+        )
+        val nextWithEvent = ScheduleEngine.findNextAutoAlarm(withMorningEvent, LocalDateTime.of(2026, 9, 7, 8, 0))
+        assertNotNull(nextWithEvent)
+        assertEquals(LocalDateTime.of(2026, 9, 8, 8, 15), nextWithEvent?.triggerDateTime)
+        assertEquals("高数期中考试", nextWithEvent?.plan?.title)
+        assertEquals("考试", nextWithEvent?.plan?.sourceTag)
+        assertNull(ScheduleEngine.buildAlarmPlanForDate(withMorningEvent, LocalDate.of(2026, 9, 10)))
+
+        // When morningOnlyAlarm is turned OFF -> Tuesday 14:00 class gets 13:15 alarm
+        val allowAfternoon = data.copy(settings = data.settings.copy(morningOnlyAlarm = false))
+        val tuePlan = ScheduleEngine.buildAlarmPlanForDate(allowAfternoon, LocalDate.of(2026, 9, 8))
+        assertNotNull(tuePlan)
+        assertEquals(LocalTime.of(13, 15), tuePlan?.alarmTime)
 
         // When autoAlarmEnabled is false -> returns null
         val disabled = data.copy(settings = data.settings.copy(autoAlarmEnabled = false))

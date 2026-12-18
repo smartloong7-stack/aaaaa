@@ -160,7 +160,7 @@ class QuickVoiceActivity : ComponentActivity() {
             app.repository.markAlarmWritten(plan.key)
             Toast.makeText(
                 this,
-                "已写入明天 ${ScheduleEngine.formatTime(plan.alarmTime)} 闹钟（${plan.firstCourse.name}）",
+                "已写入明天 ${ScheduleEngine.formatTime(plan.alarmTime)} 闹钟（${plan.title}）",
                 Toast.LENGTH_LONG
             ).show()
         }.onFailure { err ->

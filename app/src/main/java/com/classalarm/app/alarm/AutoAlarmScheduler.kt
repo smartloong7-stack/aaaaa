@@ -49,9 +49,9 @@ object AutoAlarmScheduler {
 
         val triggerIntent = Intent(appContext, AlarmTriggerReceiver::class.java).apply {
             action = AlarmTriggerReceiver.ACTION_FIRE_ALARM
-            putExtra(EXTRA_COURSE_NAME, next.plan.firstCourse.name)
+            putExtra(EXTRA_COURSE_NAME, "[${next.plan.sourceTag}] ${next.plan.title}")
             putExtra(EXTRA_CLASS_TIME, ScheduleEngine.formatTime(next.plan.classStartTime))
-            putExtra(EXTRA_LOCATION, next.plan.firstCourse.location)
+            putExtra(EXTRA_LOCATION, next.plan.location)
             putExtra(EXTRA_ALARM_TIME, ScheduleEngine.formatTime(next.plan.alarmTime))
             putExtra(EXTRA_IS_TEST, false)
         }
