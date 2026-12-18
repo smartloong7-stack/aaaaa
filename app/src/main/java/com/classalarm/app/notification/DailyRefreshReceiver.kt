@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import com.classalarm.app.ClassAlarmApp
 import com.classalarm.app.ai.DailyQuoteManager
+import com.classalarm.app.alarm.AutoAlarmScheduler
 import com.classalarm.app.data.ScheduleRepository
 import com.classalarm.app.widget.ScheduleWidgetProvider
 import kotlinx.coroutines.launch
@@ -17,6 +18,7 @@ class DailyRefreshReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val data = ScheduleRepository.loadSnapshot(context)
+        AutoAlarmScheduler.syncNextAlarm(context, data)
         ScheduleWidgetProvider.refreshAll(context)
         LockScreenCardManager.sync(context, data)
         scheduleNextMidnightRefresh(context)

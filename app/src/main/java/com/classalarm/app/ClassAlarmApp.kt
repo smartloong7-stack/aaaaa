@@ -2,6 +2,7 @@ package com.classalarm.app
 
 import android.app.Application
 import com.classalarm.app.ai.DailyQuoteManager
+import com.classalarm.app.alarm.AutoAlarmScheduler
 import com.classalarm.app.data.ScheduleRepository
 import com.classalarm.app.notification.DailyRefreshReceiver
 import com.classalarm.app.notification.LockScreenCardManager
@@ -20,6 +21,7 @@ class ClassAlarmApp : Application() {
     override fun onCreate() {
         super.onCreate()
         repository = ScheduleRepository(this)
+        AutoAlarmScheduler.syncNextAlarm(this, repository.data.value)
         LockScreenCardManager.ensureChannel(this)
         LockScreenCardManager.sync(this, repository.data.value)
         DailyRefreshReceiver.scheduleNextMidnightRefresh(this)

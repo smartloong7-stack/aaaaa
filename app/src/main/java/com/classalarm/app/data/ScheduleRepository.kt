@@ -1,6 +1,7 @@
 package com.classalarm.app.data
 
 import android.content.Context
+import com.classalarm.app.alarm.AutoAlarmScheduler
 import com.classalarm.app.notification.LockScreenCardManager
 import com.classalarm.app.widget.ScheduleWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,6 +163,7 @@ class ScheduleRepository(private val appContext: Context) {
     fun exportJson(): String = json.encodeToString(_data.value)
 
     fun refreshExternalSurfaces() {
+        AutoAlarmScheduler.syncNextAlarm(appContext, _data.value)
         ScheduleWidgetProvider.refreshAll(appContext)
         LockScreenCardManager.sync(appContext, _data.value)
     }

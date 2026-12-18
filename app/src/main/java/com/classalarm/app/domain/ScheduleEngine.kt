@@ -8,6 +8,7 @@ import com.classalarm.app.data.WeekType
 import com.classalarm.app.data.dayOfWeekLabel
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -33,6 +34,11 @@ data class AlarmPlan(
     val alarmTime: LocalTime,
     val label: String,
     val isWritten: Boolean
+)
+
+data class NextAutoAlarm(
+    val triggerDateTime: LocalDateTime,
+    val plan: AlarmPlan
 )
 
 data class ActiveEventAlert(
@@ -191,6 +197,31 @@ object ScheduleEngine {
             buildAlarmPlanForDate(data, date)?.let { plans.add(it) }
         }
         return plans
+    }
+
+    /**
+     * Scans forward from [now] (up to [lookAheadDays]) to find the next earliest-class
+     * wake-up alarm that hasn't fired yet. Automatically respects odd/even weeks,
+     * start/end weeks, and skips class-free days.
+     */
+    fun findNextAutoAlarm(
+        data: AppData,
+        now: LocalDateTime = LocalDateTime.now(),
+        lookAheadDays: Int = 30
+    ): NextAutoAlarm? {
+        if (!data.settings.autoAlarmEnabled || data.courses.isEmpty()) return null
+        val today = now.toLocalDate()
+        for (offset in 0..lookAheadDays) {
+            val candidateDate = today.plusDays(offset.toLong())
+            val plan = buildAlarmPlanForDate(data, candidateDate) ?: continue
+            // If leadMinutes pushed wake-up time before midnight (rare, e.g. 00:10 class),
+            // handle normally on candidateDate since university classes are daytime.
+            val triggerAt = LocalDateTime.of(candidateDate, plan.alarmTime)
+            if (triggerAt.isAfter(now.plusSeconds(15))) {
+                return NextAutoAlarm(triggerDateTime = triggerAt, plan = plan)
+            }
+        }
+        return null
     }
 
     /**

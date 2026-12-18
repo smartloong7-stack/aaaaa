@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.classalarm.app.alarm.AutoAlarmScheduler
 import com.classalarm.app.alarm.SystemAlarmWriter
 import com.classalarm.app.data.AppData
 import com.classalarm.app.data.dayOfWeekLabel
@@ -62,6 +64,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun AlarmTab(
     appData: AppData,
+    onAutoAlarmToggle: (Boolean) -> Unit,
     onLeadMinutesChange: (Int) -> Unit,
     onAlarmWritten: (String) -> Unit,
     onGoToAi: () -> Unit,
@@ -84,18 +87,20 @@ fun AlarmTab(
 
     val todaySummary = remember(appData, today) { ScheduleEngine.getDaySummary(appData, today) }
     val tomorrowSummary = remember(appData, tomorrow) { ScheduleEngine.getDaySummary(appData, tomorrow) }
-    val tomorrowPlan = remember(appData, tomorrow) { ScheduleEngine.buildAlarmPlanForDate(appData, tomorrow) }
+    val nextAutoAlarm = remember(appData) { ScheduleEngine.findNextAutoAlarm(appData) }
     val weekPlans = remember(appData, selectedWeek) { ScheduleEngine.buildWeekAlarmPlans(appData, selectedWeek) }
     val activeAlerts = remember(appData, today) { ScheduleEngine.getActiveReminderWindowEvents(appData, today) }
 
     val dateFormatter = remember { DateTimeFormatter.ofPattern("M月d日") }
+    val canExactAlarm = remember { AutoAlarmScheduler.canScheduleExactAlarms(context) }
+    val canFullScreen = remember { AutoAlarmScheduler.canUseFullScreenIntent(context) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Today & Tomorrow summary card (matches Desktop Widget & Lock Screen card)
+        // 1. Today & Tomorrow summary card
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -156,7 +161,7 @@ fun AlarmTab(
             }
         }
 
-        // Active N-day exam / homework countdown banner
+        // Active N-day exam / homework / competition countdown banner
         if (activeAlerts.isNotEmpty()) {
             item {
                 Card(
@@ -182,7 +187,7 @@ fun AlarmTab(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "临近考试 / 作业提醒（${activeAlerts.size}项）",
+                                    text = "临近日程提醒（${activeAlerts.size}项）",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -225,7 +230,7 @@ fun AlarmTab(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "支持在「AI助手」直接发课表截图或文字指令导入，或在「课表」页手动添加。导入后即可按每天第一节课自动计算起床闹钟。",
+                            text = "去「AI助手」发课表截图或文字指令导入，保存瞬间就会自动为你设好早起闹钟，无需再点任何按钮！",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -237,12 +242,12 @@ fun AlarmTab(
             }
         }
 
-        // 2. Tomorrow one-tap system alarm card (Most reliable on OriginOS!)
+        // 2. ZERO-CLICK Automatic Morning Wake-up Alarm Card (Core Feature!)
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                 )
             ) {
                 Column(
@@ -254,22 +259,43 @@ fun AlarmTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(
-                                Icons.Default.AccessAlarm,
+                                Icons.Default.AlarmOn,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "明天起床闹钟（推荐每日一键）",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Column {
+                                Text(
+                                    text = "全自动早起闹钟（免点击）",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "导入或修改课表即自动设好，单双周自动跳过无课日",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                        Switch(
+                            checked = appData.settings.autoAlarmEnabled,
+                            onCheckedChange = { enabled ->
+                                onAutoAlarmToggle(enabled)
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "已开启全自动早起闹钟" else "已暂停自动早起闹钟",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
                     }
 
-                    // Lead time quick adjuster
+                    // Lead time quick adjuster (changes immediately re-schedule system alarm!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -301,7 +327,20 @@ fun AlarmTab(
                         }
                     }
 
-                    if (tomorrowPlan != null) {
+                    if (!appData.settings.autoAlarmEnabled) {
+                        Text(
+                            text = "自动早起闹钟已关闭，打开上方开关即可按课表自动定时响铃。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (nextAutoAlarm != null) {
+                        val plan = nextAutoAlarm.plan
+                        val dayRel = when (plan.date) {
+                            today -> "今天"
+                            tomorrow -> "明天"
+                            today.plusDays(2) -> "后天"
+                            else -> plan.date.format(dateFormatter)
+                        }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface
@@ -314,31 +353,38 @@ fun AlarmTab(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "已自动设好下次响铃（无需再点任何按钮）",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = ScheduleEngine.formatTime(tomorrowPlan.alarmTime),
-                                        style = MaterialTheme.typography.headlineMedium,
+                                        text = ScheduleEngine.formatTime(plan.alarmTime),
+                                        style = MaterialTheme.typography.headlineLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "${tomorrow.format(dateFormatter)} ${dayOfWeekLabel(tomorrowPlan.dayOfWeek)} · ${tomorrowPlan.firstCourse.name}",
+                                        text = "$dayRel（${plan.date.format(dateFormatter)} ${dayOfWeekLabel(plan.dayOfWeek)}）· ${plan.firstCourse.name}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = "第一节 ${ScheduleEngine.formatTime(tomorrowPlan.classStartTime)} 上课" +
-                                            if (tomorrowPlan.firstCourse.location.isNotBlank()) " · ${tomorrowPlan.firstCourse.location}" else "",
+                                        text = "第一节 ${ScheduleEngine.formatTime(plan.classStartTime)} 上课" +
+                                            if (plan.firstCourse.location.isNotBlank()) " · ${plan.firstCourse.location}" else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                if (tomorrowPlan.isWritten) {
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        contentDescription = "已写入",
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
                             }
@@ -346,48 +392,64 @@ fun AlarmTab(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
+                            FilledTonalButton(
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    SystemAlarmWriter.writeAlarm(
-                                        context = context,
-                                        plan = tomorrowPlan,
-                                        repeatWeekly = false,
-                                        skipUi = appData.settings.silentAlarmMode
-                                    ).onSuccess {
-                                        onAlarmWritten(tomorrowPlan.key)
-                                        Toast.makeText(
-                                            context,
-                                            "已调用系统时钟设置 ${ScheduleEngine.formatTime(tomorrowPlan.alarmTime)} 闹钟",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }.onFailure { err ->
-                                        Toast.makeText(context, err.message, Toast.LENGTH_LONG).show()
-                                    }
+                                    AutoAlarmScheduler.scheduleTestRingInSeconds(context, 5)
+                                        .onSuccess {
+                                            Toast.makeText(
+                                                context,
+                                                "已预约 5 秒后响铃测试（现在可锁屏测试亮屏响铃！）",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                        .onFailure { err ->
+                                            Toast.makeText(context, err.message, Toast.LENGTH_LONG).show()
+                                        }
                                 }
                             ) {
-                                Icon(Icons.Default.AlarmOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (tomorrowPlan.isWritten) "重新写入系统闹钟" else "一键写入系统闹钟")
+                                Icon(Icons.Default.AccessAlarm, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("5秒试响测试")
                             }
 
                             OutlinedButton(
                                 onClick = {
-                                    SystemAlarmWriter.openSystemClock(context).onFailure {
-                                        Toast.makeText(context, "无法打开系统时钟", Toast.LENGTH_SHORT).show()
-                                    }
+                                    SystemAlarmWriter.openAppDetailsSettings(context)
                                 }
                             ) {
-                                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("系统时钟")
+                                Text("自启动权限")
+                            }
+                        }
+
+                        if (!canExactAlarm || !canFullScreen) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!canExactAlarm) {
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { AutoAlarmScheduler.openExactAlarmSettings(context) }
+                                    ) {
+                                        Text("授予精准闹钟权限")
+                                    }
+                                }
+                                if (!canFullScreen) {
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { AutoAlarmScheduler.openFullScreenIntentSettings(context) }
+                                    ) {
+                                        Text("开启锁屏全屏响铃")
+                                    }
+                                }
                             }
                         }
                     } else {
                         Text(
-                            text = "明天（${tomorrow.format(dateFormatter)}）没有安排课程，可以安心睡懒觉啦！",
+                            text = "未来 30 天内暂无需要早起的课程安排。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -396,7 +458,7 @@ fun AlarmTab(
             }
         }
 
-        // 3. Weekly alarm planner
+        // 3. Weekly schedule wake-up preview & optional manual sync to vivo System Clock
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -409,7 +471,7 @@ fun AlarmTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "按周写入系统闹钟",
+                            text = "本周早起闹钟预览",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -442,13 +504,26 @@ fun AlarmTab(
                         FilterChip(
                             selected = !repeatWeekly,
                             onClick = { repeatWeekly = false },
-                            label = { Text("单次闹钟（单双周推荐）") }
+                            label = { Text("单次（单双周）") }
                         )
                         FilterChip(
                             selected = repeatWeekly,
                             onClick = { repeatWeekly = true },
                             label = { Text("按星期循环") }
                         )
+                        Spacer(modifier = Modifier.weight(1f))
+                        OutlinedButton(
+                            onClick = {
+                                SystemAlarmWriter.openSystemClock(context).onFailure {
+                                    Toast.makeText(context, "无法打开系统时钟", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("系统时钟", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
 
                     if (weekPlans.isNotEmpty() && appData.settings.silentAlarmMode) {
@@ -473,19 +548,19 @@ fun AlarmTab(
                                     }
                                     Toast.makeText(
                                         context,
-                                        "已尝试静默写入 $count 个闹钟，建议打开系统时钟核对",
+                                        "已尝试静默写入 $count 个闹钟到系统时钟",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
                             }
                         ) {
-                            Text("静默批量写入第${selectedWeek}周全部 ${weekPlans.size} 个闹钟")
+                            Text("备用：静默批量写入 vivo 系统时钟")
                         }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "提示：OriginOS 7 为防止第三方误写，建议逐日点击右侧「写入闹钟」确认保存；Android 系统仅支持新建闹钟，清理旧闹钟请点上方「系统时钟」。",
+                        text = "上方「全自动早起闹钟」已按此表自动接管响铃；如需额外在 vivo 自带时钟里留备份，可点击右侧按钮手动写入。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -511,6 +586,7 @@ fun AlarmTab(
                 WeekAlarmPlanRow(
                     plan = plan,
                     dateText = plan.date.format(dateFormatter),
+                    isAutoActive = appData.settings.autoAlarmEnabled && nextAutoAlarm?.plan?.key == plan.key,
                     onWrite = {
                         SystemAlarmWriter.writeAlarm(
                             context = context,
@@ -521,7 +597,7 @@ fun AlarmTab(
                             onAlarmWritten(plan.key)
                             Toast.makeText(
                                 context,
-                                "已写入 ${dayOfWeekLabel(plan.dayOfWeek)} ${ScheduleEngine.formatTime(plan.alarmTime)}",
+                                "已写入 vivo 系统时钟：${dayOfWeekLabel(plan.dayOfWeek)} ${ScheduleEngine.formatTime(plan.alarmTime)}",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }.onFailure { err ->
@@ -588,6 +664,7 @@ private fun DayCountBox(
 private fun WeekAlarmPlanRow(
     plan: AlarmPlan,
     dateText: String,
+    isAutoActive: Boolean,
     onWrite: () -> Unit
 ) {
     Card(
@@ -615,6 +692,20 @@ private fun WeekAlarmPlanRow(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (isAutoActive) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = "下次自动响",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -636,11 +727,11 @@ private fun WeekAlarmPlanRow(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("已写入")
+                    Text("已同步")
                 }
             } else {
-                FilledTonalButton(onClick = onWrite) {
-                    Text("写入闹钟")
+                OutlinedButton(onClick = onWrite) {
+                    Text("同步时钟")
                 }
             }
         }

@@ -73,6 +73,7 @@ data class AppSettings(
     val semesterStartDate: String = defaultSemesterMonday(),
     val totalWeeks: Int = 20,
     val leadMinutes: Int = 45,
+    val autoAlarmEnabled: Boolean = true,
     val lockScreenCardEnabled: Boolean = true,
     val silentAlarmMode: Boolean = false, // OriginOS 7 default false for reliable confirmation
     val sectionTimes: List<SectionTime> = defaultSectionTimes(),

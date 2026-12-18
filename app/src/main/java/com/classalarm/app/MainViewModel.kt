@@ -15,6 +15,7 @@ import com.classalarm.app.data.ReminderEvent
 import com.classalarm.app.data.ScheduleRepository
 import com.classalarm.app.data.SectionTime
 import com.classalarm.app.data.defaultSectionTimes
+import com.classalarm.app.domain.ScheduleEngine
 import com.classalarm.app.domain.TextScheduleParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateLeadMinutes(minutes: Int) {
         repository.updateSettings { it.copy(leadMinutes = minutes.coerceIn(0, 180)) }
+    }
+
+    fun updateAutoAlarmEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(autoAlarmEnabled = enabled) }
     }
 
     fun updateSemesterStart(isoDate: String) {
@@ -326,10 +331,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (plan.eventTitlesToRemove.isNotEmpty()) add("删除 ${plan.eventTitlesToRemove.size} 条日程")
         }.joinToString("，")
 
+        val nextAuto = ScheduleEngine.findNextAutoAlarm(repository.data.value)
+        val alarmHint = if (nextAuto != null) {
+            "；已自动设好下次早起闹钟：${ScheduleEngine.formatShortDate(nextAuto.plan.date)} ${ScheduleEngine.formatTime(nextAuto.plan.alarmTime)}（${nextAuto.plan.firstCourse.name}）"
+        } else {
+            ""
+        }
+
         _assistantState.value = _assistantState.value.copy(
             pendingPlan = null,
             errorMessage = null,
-            statusMessage = "已执行成功：$summary（桌面小组件与锁屏卡片已同步更新）"
+            statusMessage = "已执行成功：$summary$alarmHint"
         )
     }
 

@@ -17,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 class ScheduleLogicTest {
@@ -302,5 +303,37 @@ class ScheduleLogicTest {
         )
         val fb = AiAssistantEngine.fallbackQuoteForDate(LocalDate.of(2026, 12, 14))
         assertTrue(fb.contains("："))
+    }
+
+    @Test
+    fun testFindNextAutoAlarmSkipsEmptyDaysAndRespectsToggle() {
+        val semesterStart = LocalDate.of(2026, 9, 7) // Monday, Week 1
+        val data = AppData(
+            courses = listOf(
+                Course(name = "高等数学", dayOfWeek = 1, startSection = 1, endSection = 2, startWeek = 1, endWeek = 16),
+                Course(name = "大学英语", dayOfWeek = 3, startSection = 3, endSection = 4, startWeek = 1, endWeek = 16)
+            ),
+            settings = AppSettings(
+                semesterStartDate = semesterStart.toString(),
+                leadMinutes = 45,
+                autoAlarmEnabled = true
+            )
+        )
+
+        // Monday 07:00 (before 07:45 alarm) -> picks Monday 07:45
+        val beforeMon = ScheduleEngine.findNextAutoAlarm(data, LocalDateTime.of(2026, 9, 7, 7, 0))
+        assertNotNull(beforeMon)
+        assertEquals(LocalDateTime.of(2026, 9, 7, 7, 45), beforeMon?.triggerDateTime)
+        assertEquals("高等数学", beforeMon?.plan?.firstCourse?.name)
+
+        // Monday 08:00 (after Monday alarm; Tuesday has NO class) -> skips Tuesday, picks Wednesday 09:45 (10:30 - 45m)
+        val afterMon = ScheduleEngine.findNextAutoAlarm(data, LocalDateTime.of(2026, 9, 7, 8, 0))
+        assertNotNull(afterMon)
+        assertEquals(LocalDateTime.of(2026, 9, 9, 9, 45), afterMon?.triggerDateTime)
+        assertEquals("大学英语", afterMon?.plan?.firstCourse?.name)
+
+        // When autoAlarmEnabled is false -> returns null
+        val disabled = data.copy(settings = data.settings.copy(autoAlarmEnabled = false))
+        assertNull(ScheduleEngine.findNextAutoAlarm(disabled, LocalDateTime.of(2026, 9, 7, 7, 0)))
     }
 }
